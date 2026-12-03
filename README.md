@@ -1,3 +1,5 @@
+<img width="1672" height="941" alt="WANTED_ Weapons of Fate" src="https://github.com/user-attachments/assets/bf416852-fa22-4f5d-994d-2c83e6a49b64" />
+
 # Wanted: Weapons of Fate — Xbox 360 recompilation
 
 A native Windows port of *Wanted: Weapons of Fate* (GRIN / Warner Bros. Interactive Entertainment, 2009; Xbox 360
