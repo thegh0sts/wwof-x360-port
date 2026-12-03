@@ -24,6 +24,11 @@ whenever something is found, decided or changed, not only at the end of a sessio
   1x unchanged in play, the 3x frame looked darker/greener with a weaker lamp glow than the 1x reference (adaptation
   or bloom at scale?), a possible dark line at the right/bottom of passes that do compensate, then re-offer the render
   resolution in the launcher.
+- **Git (3 Dec 23:00):** repo connected and pushed by the user from the PC (`git init`, reset onto GitHub's initial
+  LICENSE commit, `de43f07`, 145 files, no game data). `.gitignore` now also drops resdump*/, texdump*/, gfxcap/, *.ppm,
+  trace*.txt, trace-now, and keeps `installer/WantedWeaponsOfFate.spec`. No leak-scan hooks yet (other ports have
+  `.githooks` + `tools/leak_scan.py`). The launcher's RELEASES_API still says `thegh0sts/WWOF-X360-PORT` (GitHub
+  ignores case, so it works).
 - **Patch 0301-dump-raw-floats.patch (3,158 bytes, diagnostic):** `BOTS_DUMP_RAW=1` writes small float resolves
   (<= 4096 texels, RGBA16F / R32F) as `resolve-<n>-<addr>.txt` beside the .ppm. Resolve dumps need
   `set BOTS_DUMP_RESOLVES=resdump` and `set BOTS_DUMP_RESOLVES_AT=key`, then F9 with the game window focused.
@@ -186,7 +191,7 @@ whenever something is found, decided or changed, not only at the end of a sessio
 | Game files (extracted disc) | `wwof\wwof-game` |
 | Tools | `tools\xexinfo.py` |
 | Logs | `out\build\win-amd64-relwithdebinfo\logs` |
-| GitHub repository | not created yet |
+| GitHub repository | `thegh0sts/wwof-x360-port` (public; first push 3 Dec 23:00, `de43f07`; launcher workflow in `.github/workflows/launcher.yml`) |
 | SDK | ReXGlue v0.10.1 (`bd833a2`) + Skullburglar's SDK patches + `tools/sdk-patches`, own folder `C:\rexglue-src-wwof` |
 | Native renderer | Skullburglar `67aacb28` + `native-plugin/patches` (patched tree: `C:\rexglue-src-wwof\skullburglar\src\gfx\vk`) |
 | User data | `Documents\wwof` |
