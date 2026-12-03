@@ -6,8 +6,23 @@ Blood Stone ports. Project name `wwof`. Folder `%USERPROFILE%\source\repos\wwof`
 **This file is how work resumes after a context reset:** update it (here and the project copy `wwof/HANDOFF.md`)
 whenever something is found, decided or changed, not only at the end of a session, and keep "Resume here" current.
 
-## Resume here (updated 2026-12-03 22:50)
+## Resume here (updated 2026-12-03 23:25)
 
+- **To-do list (user, 3 Dec 23:25), for a later session:**
+  1. Launcher frame rate choices in this order: **30, 60, 90, 120, Uncapped**. Note: `vsync_interval` only gives
+     refresh-rate divisions (0 / 1 / 2), so 90 and 120 need a real frame limiter (007 has a `frame_rate` cvar and
+     its own limiter: look there), plus the gameplay-speed checks at those rates.
+  2. Launcher Achievements tab error: **"couldn't read the achievements: 'language'"** (a KeyError on `language`,
+     probably 007 launcher code expecting a language setting / key that was cut).
+  3. Find how the game puts its Xbox button glyphs on screen (font glyphs, textures or strings), so PlayStation
+     prompts can be added (other ports: native `0014-pad-prompts` / `0098-keyboard-prompts` replace textures).
+  4. Keyboard and mouse: check what the 360 build still has (the shared `mouse` / `keyboard` input layer).
+  5. Launcher language options: offer only the languages the user's disc has (e.g. English + French only), read
+     from the disc / game files at install.
+- **Anti-aliasing (answered 23:20):** the 360 game has none: scene draws are 1 sample (the 4x-sample draws in the
+  trace are clears), the 3D image and lighting are drawn at 1120x640 (`max_lighting_resolution_*` in dieselx.cfg)
+  and stretched to 1280x720, and there is no AA setting. AA comes from us: SMAA / FXAA, render scale (supersampling).
+  Possible later: raise `max_lighting_resolution_*` to 1280x720 or more.
 - **Render scale: FIXED for 1.5x / 2x / 3x by native patch `0302-scaled-half-pixel.patch` (6,417 bytes, 22:44;
   verified 22:47 at 1.5x, 22:42 at 2x and 3x).** Symptom: any scale above 1 gave a pure white picture. Cause: the
   game's viewports put their left/top edge on a guest pixel centre (pix_center kD3DZero; PA_CL_VPORT_XOFFSET = scale,
@@ -29,6 +44,8 @@ whenever something is found, decided or changed, not only at the end of a sessio
   trace*.txt, trace-now, and keeps `installer/WantedWeaponsOfFate.spec`. No leak-scan hooks yet (other ports have
   `.githooks` + `tools/leak_scan.py`). The launcher's RELEASES_API still says `thegh0sts/WWOF-X360-PORT` (GitHub
   ignores case, so it works).
+- **README.md written (23:08)**, modelled on 007 / Eat Lead (status 0.1.0 unreleased, features, players, developers,
+  layout, credits, GPL v3). The user will add launcher tweaks another time.
 - **Patch 0301-dump-raw-floats.patch (3,158 bytes, diagnostic):** `BOTS_DUMP_RAW=1` writes small float resolves
   (<= 4096 texels, RGBA16F / R32F) as `resolve-<n>-<addr>.txt` beside the .ppm. Resolve dumps need
   `set BOTS_DUMP_RESOLVES=resdump` and `set BOTS_DUMP_RESOLVES_AT=key`, then F9 with the game window focused.
