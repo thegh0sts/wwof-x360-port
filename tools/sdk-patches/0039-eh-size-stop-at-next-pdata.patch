@@ -1,0 +1,70 @@
+ReXGlue codegen: an exception map no longer stretches a function into the next PDATA function.
+
+For a function with C++ exception info, the Register phase grows its size to the highest address in the FuncInfo's
+IP-to-state map. A catch funclet shares its parent's FuncInfo, and that map covers all of the parent's funclets, so
+the funclet swallowed the next funclet's body up to the last map entry and cut it off there: a branch past the cut
+had no label (wwof, 3 Dec 2026: sub_82478970 took 0x82478A34's code to 0x82478A74; "use of undeclared label
+'loc_82478A84'"; 101 functions in Wanted: Weapons of Fate). The size now stops at the next PDATA begin address (never
+below the PDATA length). Exception info and labels are kept; labels past the end are simply not emitted.
+
+diff --git a/src/codegen/phase_register.cpp b/src/codegen/phase_register.cpp
+index 7d1fa44..ef1bf00 100644
+--- a/src/codegen/phase_register.cpp
++++ b/src/codegen/phase_register.cpp
+@@ -17,6 +17,9 @@
+ 
+ #include <fmt/format.h>
+ 
++#include <algorithm>
++#include <vector>
++
+ #include <rex/codegen/config.h>
+ #include <rex/logging.h>
+ 
+@@ -588,6 +591,17 @@ VoidResult registerEntryPoints(CodegenContext& ctx) {
+   size_t count = pdataSize / sizeof(IMAGE_CE_RUNTIME_FUNCTION);
+   auto* entries = reinterpret_cast<const IMAGE_CE_RUNTIME_FUNCTION*>(pdataData);
+ 
++  // All PDATA begin addresses, sorted: an exception map may not stretch a function into the next one (patch 0039).
++  std::vector<uint32_t> pdataBegins;
++  pdataBegins.reserve(count);
++  for (size_t i = 0; i < count; i++) {
++    uint32_t b = byte_swap(entries[i].BeginAddress);
++    if (b != 0)
++      pdataBegins.push_back(b);
++  }
++  std::sort(pdataBegins.begin(), pdataBegins.end());
++  size_t ehClamped = 0;
++
+   size_t pdataAdded = 0;
+   for (size_t i = 0; i < count; i++) {
+     uint32_t beginAddr = byte_swap(entries[i].BeginAddress);
+@@ -614,7 +628,17 @@ VoidResult registerEntryPoints(CodegenContext& ctx) {
+       exInfo = parseExceptionInfo(binary, beginAddr);
+       if (exInfo) {
+         if (exInfo->maxAddress > beginAddr + size) {
+-          size = exInfo->maxAddress - beginAddr + 4;
++          // A catch funclet shares its parent's FuncInfo, whose IP-to-state map covers every funclet of the parent.
++          // Stretching to its highest IP ran the funclet into the next funclet's body and cut that off part-way
++          // (wwof 3 Dec 2026: sub_82478970 took 0x82478A34's code up to 0x82478A74, so its branch to 0x82478A84
++          // had no label). Stop at the next PDATA function: real code never overlaps another PDATA entry.
++          uint32_t newSize = exInfo->maxAddress - beginAddr + 4;
++          auto next = std::upper_bound(pdataBegins.begin(), pdataBegins.end(), beginAddr);
++          if (next != pdataBegins.end() && beginAddr + newSize > *next) {
++            newSize = std::max(size, *next - beginAddr);
++            ehClamped++;
++          }
++          size = newSize;
+         }
+         state.invalidInstructions[beginAddr - 8] = 8;
+ 
+@@ -674,6 +698,9 @@ VoidResult registerEntryPoints(CodegenContext& ctx) {
+   }
+ 
+   REXCODEGEN_TRACE("Analyze: added {} functions from PDATA", pdataAdded);
++  if (ehClamped > 0) {
++    REXCODEGEN_DEBUG("Analyze: {} exception-map sizes stopped at the next PDATA function", ehClamped);
++  }
+ 
+   // Queue EH-discovered functions
+   size_t ehFuncsQueued = 0;

@@ -1,0 +1,231 @@
+# bloodstone (1 Dec 2026): small colour resolves written back to guest memory.
+#
+# The native renderer kept every resolve as a host image only, never in guest memory. Blood Stone's auto-exposure
+# resolves its adapted scene luminance into a 1x1 k_32_FLOAT texture (alternating 0D9A4000 / 0D9A5000 each frame)
+# that no draw samples: the CPU reads it a frame later and sets the exposure constant (c64, ~45.6) from it. It read 0,
+# the exposure ran to its maximum and the 3D scene came out white (HUD fine: drawn after the tone map).
+#
+# Now a colour resolve of at most BOTS_GFX_SMALL_WRITEBACK_MAX guest texels (default 4096 = 64x64) in k_32_FLOAT or
+# k_8_8_8_8 is also copied into a host buffer in the same submission, and once that submission has completed (checked
+# after each Flush) written into guest memory as the 360 does: 2D tiled at RB_COPY_DEST_BASE with the copy's endian
+# swap (and the 8888 red/blue swap). No GPU wait. Point-sampled down from render scale. BOTS_GFX_SMALL_WRITEBACK=0 off.
+# Log: "small resolve write-back on", the first 8 write-backs, formats not handled (once each).
+# Differs from Madden's write-back patch: that one stopped writing back a destination resolved every frame (a
+# per-frame effect); here the per-frame luminance is exactly what must keep arriving, so the rule is size, not streaks.
+
+diff --git a/src/gfx/vk/renderer.cpp b/src/gfx/vk/renderer.cpp
+index 295454f..63e3c00 100644
+--- a/src/gfx/vk/renderer.cpp
++++ b/src/gfx/vk/renderer.cpp
+@@ -20,6 +20,7 @@
+ #include <rex/graphics/xenos.h>
+ #include <rex/logging.h>
+ #include <rex/graphics/pipeline/texture/info.h>  // tbc: FormatInfo (TiledResolveBase)
++#include <rex/graphics/pipeline/texture/util.h>  // bloodstone (patch 0200): GetTiledOffset2D
+ 
+ namespace bots::gfx::vk {
+ namespace {
+@@ -1196,6 +1197,7 @@ Renderer::~Renderer() {
+   const VkDevice dev = device_->device();
+   if (vk_.vkDeviceWaitIdle) vk_.vkDeviceWaitIdle(dev);
+   StopOcclusion();  // after the GPU is idle: its fence waits all return
++  FreeSmallWritebacks();  // bloodstone (patch 0200)
+   SavePipelineCache(true);
+   if (pipeline_cache_) vk_.vkDestroyPipelineCache(dev, pipeline_cache_, nullptr);
+   DestroyFrameState();
+@@ -1418,6 +1420,7 @@ void Renderer::Flush() {
+   }
+   WaitSubmission(submissions_[next]);
+   UseSubmission(next);
++  PumpSmallWritebacks();  // bloodstone (patch 0200)
+ }
+ 
+ void Renderer::Finish() {
+@@ -1821,6 +1824,10 @@ void Renderer::Resolve(const rg::RegisterFile& regs) {
+       if (dest->width == 128 && dest->height == 128) (dest->format == VK_FORMAT_R8_UNORM ? god_mask_ : god_rays_) = dest;
+       dest->written = ++write_clock_;
+       last_resolve_address_ = dest_address;
++      // bloodstone (patch 0200): small resolves go back to guest memory too (the CPU may read them).
++      QueueSmallWriteback(*dest, format, dest_address, dest_pitch.copy_dest_pitch, dest_pitch.copy_dest_height,
++                          guest_x0, guest_y0, guest_x1, guest_y1, tile_offset, uint32_t(dest_info.copy_dest_endian),
++                          bool(dest_info.copy_dest_swap));
+       // B-292: the HUD's damage-indicator capture resolves a 128x64 render texture. Remember where; n1's frame reads it.
+       // BOTS_N1_DAMAGE_TEX=0 turns the picture off (the damage post material then shows no hit marks).
+       static const bool damage_tex_on = [] {
+@@ -1903,6 +1910,137 @@ void Renderer::MaterializeRawDepth(Image& raw) {
+            uint32_t(xe::ColorRenderTargetFormat::k_8_8_8_8), &rect);
+ }
+ 
++// bloodstone (patch 0200): the resolve's host image (just written by its Transfer) is copied into a host buffer in
++// the same submission; once that submission has completed, PumpSmallWritebacks writes the texels into guest memory
++// the way the 360's resolve does: 2D tiled at RB_COPY_DEST_BASE, with the copy's endian swap. Without waiting, so the
++// value arrives a frame or two later, which is what a game that reads its resolves on the CPU allows for (Blood Stone
++// double-buffers its 1x1 luminance resolve for that reason). Only small resolves (most are per-frame targets nobody
++// reads back, and a write-back of those would cost a copy each frame) and 32-bit texel formats: k_32_FLOAT and
++// k_8_8_8_8 (host R32_SFLOAT / R8G8B8A8_UNORM, laid out as the guest's little-endian words before the endian swap).
++void Renderer::QueueSmallWriteback(const Image& dest, uint32_t format, uint32_t address, uint32_t pitch,
++                                   uint32_t height, int32_t gx0, int32_t gy0, int32_t gx1, int32_t gy1,
++                                   VkOffset2D tile_offset, uint32_t endian, bool swap) {
++  static const bool enabled = [] {
++    const char* v = std::getenv("BOTS_GFX_SMALL_WRITEBACK");
++    const bool on = !(v && *v == '0');
++    REXLOG_INFO("gfx native: small resolve write-back {}", on ? "on" : "off (BOTS_GFX_SMALL_WRITEBACK=0)");
++    return on;
++  }();
++  static const uint32_t max_texels = [] {
++    const char* v = std::getenv("BOTS_GFX_SMALL_WRITEBACK_MAX");
++    return v ? uint32_t(std::strtoul(v, nullptr, 10)) : 4096u;
++  }();
++  if (!enabled || !address || !pitch || !height) return;
++  gx1 = std::min(gx1, int32_t(pitch));
++  gy1 = std::min(gy1, int32_t(height));
++  if (gx0 >= gx1 || gy0 >= gy1) return;
++  if (uint32_t(gx1 - gx0) * uint32_t(gy1 - gy0) > max_texels) return;
++  const bool is_float = format == uint32_t(xe::ColorFormat::k_32_FLOAT);
++  const bool is_8888 = format == uint32_t(xe::ColorFormat::k_8_8_8_8);
++  if ((is_float && dest.format != VK_FORMAT_R32_SFLOAT) || (is_8888 && dest.format != VK_FORMAT_R8G8B8A8_UNORM) ||
++      (!is_float && !is_8888)) {
++    static std::unordered_set<uint32_t> logged;
++    if (logged.size() < 16 && logged.insert(format | (uint32_t(dest.format) << 8)).second) {
++      REXLOG_INFO("gfx native: small resolve to {:08X} ({}x{}) not written back: format {} (host {}) not handled",
++                  address, pitch, height, format, int(dest.format));
++    }
++    return;
++  }
++  if (small_writebacks_.size() >= 64) {  // the GPU is far behind: skip (the next frame resolves again)
++    ++small_writebacks_dropped_;
++    return;
++  }
++  SmallWriteback w;
++  w.address = address, w.pitch = pitch, w.height = height, w.endian = endian, w.swap = swap && is_8888;
++  w.gx0 = gx0, w.gy0 = gy0, w.gx1 = gx1, w.gy1 = gy1;
++  // The host rect: the guest rect at render scale, where the resolve's Transfer put it (a tile lands at
++  // tile_offset), clamped to the image.
++  w.hx0 = Host(gx0) + tile_offset.x, w.hy0 = Host(gy0) + tile_offset.y;
++  const int32_t hx1 = std::min(Host(gx1) + tile_offset.x, int32_t(dest.width));
++  const int32_t hy1 = std::min(Host(gy1) + tile_offset.y, int32_t(dest.height));
++  if (w.hx0 >= hx1 || w.hy0 >= hy1) return;
++  w.hw = uint32_t(hx1 - w.hx0), w.hh = uint32_t(hy1 - w.hy0);
++  const VkDeviceSize size = VkDeviceSize(w.hw) * w.hh * 4;
++  // A free buffer big enough, else a new one.
++  auto it = std::find_if(small_writeback_free_.begin(), small_writeback_free_.end(),
++                         [&](const SmallWriteback& f) { return f.size >= size; });
++  if (it != small_writeback_free_.end()) {
++    w.buffer = it->buffer, w.alloc = it->alloc, w.map = it->map, w.size = it->size;
++    small_writeback_free_.erase(it);
++  } else {
++    VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
++    info.size = std::max<VkDeviceSize>(size, 256);
++    info.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
++    VmaAllocationCreateInfo alloc{};
++    alloc.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
++    alloc.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
++    VmaAllocationInfo mapped{};
++    if (vmaCreateBuffer(allocator_, &info, &alloc, &w.buffer, &w.alloc, &mapped) != VK_SUCCESS) return;
++    w.map = mapped.pMappedData;
++    w.size = info.size;
++  }
++  w.serial = stats_.flushes + 1;
++  BeginCommands(kGpuResolve);
++  EndRendering("small resolve write-back");
++  Barrier();  // the resolve's Transfer has written the image
++  VkBufferImageCopy region{};
++  region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
++  region.imageOffset = {w.hx0, w.hy0, 0};
++  region.imageExtent = {w.hw, w.hh, 1};
++  vk_.vkCmdCopyImageToBuffer(Cmd(), dest.image, VK_IMAGE_LAYOUT_GENERAL, w.buffer, 1, &region);
++  Barrier();
++  static int logged = 0;
++  if (logged < 8) {
++    ++logged;
++    REXLOG_INFO("gfx native: small resolve write-back to {:08X}: guest {},{}-{},{} of {}x{}, format {}, endian {}{}",
++                address, gx0, gy0, w.gx1, w.gy1, pitch, height, format, endian, w.swap ? ", swapped" : "");
++  }
++  small_writebacks_.push_back(w);
++}
++
++void Renderer::PumpSmallWritebacks() {
++  if (small_writebacks_.empty()) return;
++  uint64_t completed = stats_.flushes;
++  for (const Submission& s : submissions_)
++    if (s.pending) completed = std::min(completed, s.serial - 1);
++  std::erase_if(small_writebacks_, [&](SmallWriteback& w) {
++    if (w.serial > completed) return false;
++    vmaInvalidateAllocation(allocator_, w.alloc, 0, VK_WHOLE_SIZE);
++    const auto* src = static_cast<const uint8_t*>(w.map);
++    const int32_t gw = w.gx1 - w.gx0, gh = w.gy1 - w.gy0;
++    for (int32_t gy = w.gy0; gy < w.gy1; ++gy) {
++      // Point sampling down from render scale: the host texel at this guest texel's start.
++      const uint32_t hy = std::min(uint32_t(int64_t(gy - w.gy0) * w.hh / uint32_t(gh)), w.hh - 1);
++      for (int32_t gx = w.gx0; gx < w.gx1; ++gx) {
++        const uint32_t hx = std::min(uint32_t(int64_t(gx - w.gx0) * w.hw / uint32_t(gw)), w.hw - 1);
++        uint32_t v;
++        std::memcpy(&v, src + (size_t(hy) * w.hw + hx) * 4, 4);
++        if (w.swap) v = (v & 0xFF00FF00u) | ((v & 0xFFu) << 16) | ((v >> 16) & 0xFFu);
++        switch (w.endian) {  // xenos::Endian128 on a 32-bit texel
++          case 1: v = ((v & 0x00FF00FFu) << 8) | ((v >> 8) & 0x00FF00FFu); break;  // k8in16
++          case 2: case 4: case 5: v = __builtin_bswap32(v); break;  // k8in32 (k8in64 / k8in128: word order aside)
++          case 3: v = (v << 16) | (v >> 16); break;  // k16in32
++          default: break;
++        }
++        const int32_t at = rg::texture_util::GetTiledOffset2D(gx, gy, w.pitch, 2);
++        // memory_ hands out read-only pointers (the renderer only ever read guest memory); the memory behind it is
++        // the guest's ordinary read-write physical arena, so the resolve's write goes through it as the 360 GPU's would.
++        if (const uint8_t* dst = memory_(w.address + uint32_t(at))) std::memcpy(const_cast<uint8_t*>(dst), &v, 4);
++      }
++    }
++    ++small_writebacks_done_;
++    small_writeback_free_.push_back(w);
++    return true;
++  });
++}
++
++void Renderer::FreeSmallWritebacks() {
++  for (auto* list : {&small_writebacks_, &small_writeback_free_}) {
++    for (SmallWriteback& w : *list) vmaDestroyBuffer(allocator_, w.buffer, w.alloc);
++    list->clear();
++  }
++}
++
+ // BOTS_DUMP_RESOLVES=<dir> writes every resolve as <dir>/resolve-<n>-<address>.ppm (debugging; depth resolves
+ // show the depth value).
+ void Renderer::DumpResolve(const Image& image, uint32_t address) {
+diff --git a/src/gfx/vk/renderer.h b/src/gfx/vk/renderer.h
+index 43fe3c3..fe3afdf 100644
+--- a/src/gfx/vk/renderer.h
++++ b/src/gfx/vk/renderer.h
+@@ -664,6 +664,34 @@ class Renderer : public Pm4Sink {
+   std::vector<uint8_t> damage_held_;  // BGRA picture n1 holds (empty: none)
+   uint64_t damage_captures_ = 0, damage_shown_ = 0;
+   void PumpDamage(void* n1_host, uint64_t completed);
++  // bloodstone (patch 0200): small colour resolves written back to guest memory once their submission completes, for
++  // games whose CPU reads them (Blood Stone's auto-exposure reads its 1x1 adapted-luminance resolve a frame later;
++  // without the write-back it read 0 and the exposure ran to its maximum: a white scene). BOTS_GFX_SMALL_WRITEBACK=0
++  // off; BOTS_GFX_SMALL_WRITEBACK_MAX = most guest texels a resolve may have (default 4096: 64x64).
++  struct SmallWriteback {
++    VkBuffer buffer = VK_NULL_HANDLE;
++    VmaAllocation alloc = nullptr;
++    void* map = nullptr;
++    VkDeviceSize size = 0;
++    uint64_t serial = 0;          // the submission that copies the host image into the buffer
++    uint32_t address = 0;         // guest destination base (RB_COPY_DEST_BASE)
++    uint32_t pitch = 0;           // guest destination pitch / height in texels (RB_COPY_DEST_PITCH)
++    uint32_t height = 0;
++    int32_t gx0 = 0, gy0 = 0;     // guest rect written (destination coordinates)
++    int32_t gx1 = 0, gy1 = 0;
++    int32_t hx0 = 0, hy0 = 0;     // host rect copied into the buffer
++    uint32_t hw = 0, hh = 0;
++    uint32_t endian = 0;          // xenos::Endian128 of the copy
++    bool swap = false;            // 8888: red/blue swapped in the guest layout
++  };
++  std::vector<SmallWriteback> small_writebacks_;  // in flight
++  std::vector<SmallWriteback> small_writeback_free_;  // buffers to reuse
++  uint64_t small_writebacks_done_ = 0, small_writebacks_dropped_ = 0;
++  void QueueSmallWriteback(const Image& dest, uint32_t format, uint32_t address, uint32_t pitch, uint32_t height,
++                           int32_t gx0, int32_t gy0, int32_t gx1, int32_t gy1, VkOffset2D tile_offset,
++                           uint32_t endian, bool swap);
++  void PumpSmallWritebacks();
++  void FreeSmallWritebacks();
+   uint64_t n1_drawn_ = 0, n1_scene_frame_ = 0;
+   uint32_t n1_marker_seq_ = 0, n1_view_seq_ = 0, n1_scene_cam_ = 0;
+   size_t n1_warm_total_ = 0, n1_warm_done_ = 0;

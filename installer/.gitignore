@@ -1,0 +1,6 @@
+payload/
+build/
+dist/
+*.spec
+!WantedWeaponsOfFate.spec
+__pycache__/

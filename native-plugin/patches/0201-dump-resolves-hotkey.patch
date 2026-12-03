@@ -1,0 +1,53 @@
+# bloodstone (1 Dec 2026): manual trigger for the resolve dump.
+#
+# BOTS_DUMP_RESOLVES_AT=key[,<count>] dumps nothing until F9 is pressed, then the next <count> (default 96)
+# resolves. Windows only (GetAsyncKeyState); the <secs>[,<count>] form is unchanged.
+
+diff --git a/src/gfx/vk/renderer.cpp b/src/gfx/vk/renderer.cpp
+index 295454f..421f3c0 100644
+--- a/src/gfx/vk/renderer.cpp
++++ b/src/gfx/vk/renderer.cpp
+@@ -7,6 +7,10 @@
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
++#ifdef _WIN32
++extern "C" __declspec(dllimport) short __stdcall GetAsyncKeyState(int);  // BOTS_DUMP_RESOLVES_AT=key
++#pragma comment(lib, "user32.lib")
++#endif
+ 
+ #include <xxhash.h>
+ 
+@@ -1909,16 +1913,31 @@ void Renderer::DumpResolve(const Image& image, uint32_t address) {
+   static const char* dump_dir = std::getenv("BOTS_DUMP_RESOLVES");
+   if (!dump_dir || !*dump_dir) return;
+   // BOTS_DUMP_RESOLVES_AT=<secs>[,<count>]: only <count> (default 64) resolves, from <secs> after the first one.
++  // BOTS_DUMP_RESOLVES_AT=key[,<count>] (Windows): nothing until F9 is pressed, then <count> (default 96) resolves.
+   static const auto window = [] {
+     const char* v = std::getenv("BOTS_DUMP_RESOLVES_AT");
+     float at = 0;
+     int count = 64;
++    if (v && std::strncmp(v, "key", 3) == 0) {
++      count = 96;
++      std::sscanf(v + 3, ",%d", &count);
++      return std::pair<float, int>(-2.0f, count);
++    }
+     if (v) std::sscanf(v, "%f,%d", &at, &count);
+     return std::pair<float, int>(v ? at : -1.0f, count);
+   }();
+   static const auto first = std::chrono::steady_clock::now();
+   static int dumped = 0;
+-  if (window.first >= 0 &&
++  if (window.first == -2.0f) {
++    static bool armed = false;
++#ifdef _WIN32
++    if (!armed && (GetAsyncKeyState(0x78 /* VK_F9 */) & 0x8000)) {
++      armed = true;
++      std::fprintf(stderr, "native renderer: F9 - dumping the next %d resolves\n", window.second);
++    }
++#endif
++    if (!armed || dumped >= window.second) return;
++  } else if (window.first >= 0 &&
+       (std::chrono::duration<float>(std::chrono::steady_clock::now() - first).count() < window.first ||
+        dumped >= window.second))
+     return;

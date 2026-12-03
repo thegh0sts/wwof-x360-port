@@ -1,0 +1,211 @@
+# Wanted: Weapons of Fate (Xbox 360): handoff
+
+ReXGlue static recompilation of *Wanted: Weapons of Fate* (GRIN / Warner Bros. Interactive, 2009), built with the
+same ReXGlue SDK v0.10.1 and Skullburglar native renderer as the Bourne, Eat Lead, 007 Quantum of Solace, Madden and
+Blood Stone ports. Project name `wwof`. Folder `%USERPROFILE%\source\repos\wwof`. Started 2026-12-03.
+**This file is how work resumes after a context reset:** update it (here and the project copy `wwof/HANDOFF.md`)
+whenever something is found, decided or changed, not only at the end of a session, and keep "Resume here" current.
+
+## Resume here (updated 2026-12-03 22:50)
+
+- **Render scale: FIXED for 1.5x / 2x / 3x by native patch `0302-scaled-half-pixel.patch` (6,417 bytes, 22:44;
+  verified 22:47 at 1.5x, 22:42 at 2x and 3x).** Symptom: any scale above 1 gave a pure white picture. Cause: the
+  game's viewports put their left/top edge on a guest pixel centre (pix_center kD3DZero; PA_CL_VPORT_XOFFSET = scale,
+  so the SDK's +0.5 makes the origin x.5; the SDK puts that half guest pixel in ndc_offset). At 1x a viewport-filling
+  triangle still covers pixel 0 (top-left rule); at scale s the edge lands s/2 host pixels in, so the luminance /
+  exposure chain (1C115000 -> 1C10D000 -> 1C10A000 -> 1C108000 -> 1C106000/1C104000/1C102000, all drawn into EDRAM
+  base 0x70000 pitch 160) lost host row/column 0 every pass and the 1x1 exposure texel at host (0,0) read 0 (max
+  exposure). Fix (draw.cpp after GetHostViewportInfo): if render scale != 1 and the viewport origin
+  (offset + 0.5 if kD3DZero - |scale|, or offset without clipping) has fraction 0.5, ndc_offset -= 1/guest_extent -
+  (7/8)/host_extent, so the edge sits 7/16 of a host pixel in, measured on the Host()-rounded viewport (at 1.5x one guest
+  pixel is 2 host). Switches: `BOTS_GFX_SCALED_HALF_PIXEL=guest` (old placement), `=log` (logs small viewports and the
+  host viewport / ndc values), `BOTS_GFX_NDC_NUDGE=n` (diagnostic: every draw n host pixels). **rex::cvar::Query<bool>
+  ("half_pixel_offset") returns false in the renderer although the SDK applies it: don't rely on it.** Still to check:
+  1x unchanged in play, the 3x frame looked darker/greener with a weaker lamp glow than the 1x reference (adaptation
+  or bloom at scale?), a possible dark line at the right/bottom of passes that do compensate, then re-offer the render
+  resolution in the launcher.
+- **Patch 0301-dump-raw-floats.patch (3,158 bytes, diagnostic):** `BOTS_DUMP_RAW=1` writes small float resolves
+  (<= 4096 texels, RGBA16F / R32F) as `resolve-<n>-<addr>.txt` beside the .ppm. Resolve dumps need
+  `set BOTS_DUMP_RESOLVES=resdump` and `set BOTS_DUMP_RESOLVES_AT=key`, then F9 with the game window focused.
+  Run from the project folder: `out\build\win-amd64-relwithdebinfo\wwof.exe --game_data_root=%CD%\wwof-game
+  --gpu_plugin native`. Renderer DLL with 0302: 7,073,792 bytes (22:40 build, before the last 1.5x tweak).
+- **3D lighting: mostly FIXED by native patch `0300-color-to-depth-transfer.patch` (WWOF's first renderer patch).**
+  Compared with YouTube footage of the same spot (tutorial "Target Practice", first corridor): overall brightness
+  matches (mean luma ~30 ours vs ~26 reference). **The game is genuinely this dark.**
+- **Launcher / installer started (3 Dec 20:45-20:55, written to the PC, not built or run yet):** `installer\`
+  from 007's 0.2.7 (`007qol\installer`), cut to one program: `wwof_launcher.py` (VERSION / GAME_VERSION 0.1.0),
+  `wwof_installer.py`, `launcher_text.py` (007's translations; new strings show in English), `xex_achievements.py`,
+  `build_installer.bat` (SDK `C:\rexglue-src-wwof`, bundle `rexglue-sdk-0.10.1-wwof1-win-amd64.zip`, payload = project
+  files + src + generated\rexglue.cmake + `licenses\skullburglar-LICENSE.txt`), `WantedWeaponsOfFate.spec`, README,
+  own icon (dark square, light blue border, "WoF"; no game art), light blue accent (#6ab8ec). Exe `WantedWeaponsOfFate.exe`, home
+  `%LOCALAPPDATA%\WantedWeaponsOfFatePC`, shortcut "Wanted - Weapons of Fate.lnk", title ID 575207DA, the source must
+  have `bundles\` and `LinearFile\`. Cut: multiplayer, DLC, cheats, missions / save headers, aim assist, FOV, LOD,
+  shadows, motion blur, DOF, bloom, letterbox, skip intro, keyboard and mouse, PlayStation prompts, game language.
+  Tabs: Game files, Display (fullscreen, output + render resolution, AA, upscaling, **Frame rate 60 / Uncapped / 30 =
+  vsync_interval 1 / 0 / 2**, V-sync, FPS counter, pop-ups), Graphics (brightness, texture filtering, render threads),
+  Audio (buffer), Controls (dead zone, vibration), Saves (name, date, size), Achievements, Credits. Settings go into
+  `wwof.toml` beside wwof.exe (007's sync_game_toml: hand edits kept until changed in the launcher). Checked in the
+  cloud: no undefined names; game_cvars / sync_game_toml / exe_version tested with a stub Tk (no Tk in the cloud, so
+  the window itself is untested). `src/version_log.cpp` now 007's (WWOF_EXE_VERSION= marker + CPU/RAM line);
+  WWOF_RELEASE 0.1.0. `.github\workflows\launcher.yml` is a protected path for the remote tools: saved as
+  `installer\github-workflow-launcher.yml` (move it when the repo exists; RELEASES_API repo name
+  `thegh0sts/WWOF-X360-PORT` is a placeholder).
+- **Frame rate option: `src/frame_rate.cpp`** (2,403 bytes, in CMakeLists): hooks the engine config's integer getter
+  sub_82550208 (r3 config, r4 std::string* key, r5 default; MSVC string: text at +4 inline if capacity < 16, size +20,
+  capacity +24); key "vsync_interval" (read at 0x8229C5F8 into the render settings +4; vsync_threshold at +8) ->
+  `--vsync_interval` (-1 = dieselx.cfg). User 20:37: dieselx.cfg vsync_interval = 0 uncaps, nothing misbehaving
+  seen yet (bullet time, curving, cutscene sync still to check). **The user edited wwof-game\dieselx.cfg for that
+  test: put it back to 1.**
+- **Brightness:** the game's own slider works through the 360 gamma ramp (min / max screenshots 20:14-20:16: mean
+  luma 8 / 32; the 360 capture at about the middle). `brightness` in wwof.toml (wwof_app.h, native renderer's curve)
+  adds to it.
+- **19:41 clean build + trace: matches the reference** (side by side with the YouTube frame: same brightness, ceiling
+  tubes glowing, hanging lamp cone). **The rectangle / dashed lines seen at 19:04 are gone**: they came from a run
+  with a leftover diagnostic switch. **The 19:20-19:36 tests ran an old renderer:** a variable named `far` (a Windows
+  macro) broke build_native.bat, the failed build left `C:\rexglue-src-wwof\rexglue-sdk\out\install` missing, and
+  `cmake --build` silently fell back to the shared SDK in `C:\rexglue-src` (old 14,975,488-byte renderer DLL).
+  **Lesson: after a failed build_native, delete CMakeCache.txt and reconfigure with -DCMAKE_PREFIX_PATH; check the
+  DLL size.** Good renderer DLL now **7,068,160 bytes** (19:38). The trace's first line is `c2d: ...` when 0300 runs.
+- **Open (next):**
+  1. Ammo-box glow (white highlight on the pickup in the reference) not seen yet: check when the pickup is in view.
+  2. Character mask (green of 1BD2C000) and sun mask (red) nearly empty in the 18:45 dumps: re-check with the
+     clean build before chasing (those runs may have had stale switches).
+  3. Stencil: lazy raw depth (BOTS_GFX_LAZY_RAW_DEPTH) materialises the 8888 depth texture without stencil (0) for an
+     untiled resolve; the tiled 2nd tile keeps it. Matters only if a pass relies on G-buffer stencil.
+  4. Before release: drop the 0300 diagnostics (SWAP_RB, FAR), maybe limit colour -> depth transfers (~44 a frame).
+- **How the lighting works (warehouse frame, trace 18:45):** G-buffer 1120x640 in two 320-row predicated tiles: rt0
+  fmt 1 (8888 gamma) base 0, rt1, rt2 fmt 14 (R32F linear depth) at **base 0x230**, depth **0x348** (D24S8). Resolves:
+  depth -> 1C4AB000 (2nd tile 1C609000 = same texture +320 rows), colour0 13CC1000, normals 1BA70000, R32F 1C1EF000.
+  Then the game **restores the depth into EDRAM base 0x230**: clears depth 230 (rect, mode 5), draws 1C4AB000
+  (fetch swizzle 3012 = zyxw) as 8888 colour into rt0 base 230 with the shader above (pre-swaps tile halves, swaps
+  R/B back), then binds base 230 as depth/stencil for decals (rt0 fmt 1), the character mask (mask 2) and sun pass
+  (mask 1) into rt0 base 0 -> resolve 1BD2C000, then light volumes (additive ONE/ONE, stencil NOTEQUAL 1, LEQUAL /
+  GEQUAL) into a 7e3 target (rt0 fmt 3 / 12) -> HDR 1C767000 -> luminance chain 1C115000 ... 1C102000 (1x1) -> post ->
+  1F6F8000 / 1F360000 (1280x720) -> present.
+- **Patch 0300 (native-plugin/patches, 22,269 bytes, 19:23):** `Renderer::Own` returned early for depth surfaces, so
+  a depth surface never took over newer colour data at its base (only depth -> colour existed): the restored depth
+  never arrived, lights failed their tests (black scene, white fog). Now a depth surface takes over the newest colour
+  surface at the same base and pitch written after it (`TransferToDepth`): one pass writes gl_FragDepth from
+  `bits >> 8` (D24 unorm, or 20e4 via From20e4 when RB_DEPTH_INFO is D24FS8) and clears stencil, then 8 passes write
+  the stencil bits through the stencil write mask (no shader stencil export on the RTX 4080 SUPER). New: renderer.h
+  `kTransferToDepth 400 / kTransferToFloatDepth 401`, `DepthTransferPipeline`, `TransferToDepth`,
+  `depth_transfer_pipelines_` (destroyed in DestroyTransfers), `Own(key, image, float_depth)`; transfer.cpp shader
+  `#if DST < 400` around `result`, From20e4, DST 400/401 branch. Push constants reused: dest_offset.x = half-tile width
+  in host pixels (Host(40)), dest_offset.y = depth bias steps (low 16 bits) | swap-RB (bit 16) | far (bit 17).
+  **Depth tiles are stored with their 40-sample halves swapped vs colour** (stripes 40 px wide without the swap).
+  Switches: `BOTS_GFX_COLOR_TO_DEPTH=0` off; `BOTS_GFX_DEPTH_TILE_SWAP=0` straight copy; `BOTS_GFX_C2D_DEPTH_BIAS=n`
+  (default 2); diagnostics `BOTS_GFX_C2D_SWAP_RB=1` (wrong: worse, lamps lose bulbs), `BOTS_GFX_C2D_FAR=1` (depth
+  1.0: back to the pre-fix look). Prints `c2d: ...` once to stderr. With BOTS_GFX_TRACE_TEXTURES=1 each transfer
+  logs `transfer: base X pitch N fmt F -> depth`. ~44 colour -> depth transfers a frame (many from depth-only passes
+  sharing a colour base): watch the cost. Renderer DLL after 0300: 7,067,136 bytes (18:51 build; later builds may
+  differ slightly). Tidy before release: drop the diagnostics, maybe limit transfers to what's needed.
+- **Diagnostics used:** `set BOTS_GFX_TRACE_TEXTURES=1`, `BOTS_TRACE_SIGNS=1` (fetch swizzle per texture), F9 (resolve
+  dump into `resdump\`), `trace-now`. **This SDK has no Xenos renderer plugin** (SDK patch 0035): `--gpu_plugin
+  xenos` fails to load.
+- **Bink videos flashing: FIXED** (user 18:06; skip test clean 18:2x). Symptom: from the 2nd splash video on (and the
+  menu background, also Bink), every other frame showed black or a residual earlier video. **Cause:** for every video
+  the game frees and re-creates its two Bink frame-buffer sets at the same addresses (Create_Bink_textures
+  sub_8254B390: per plane XGSetTextureHeader, XPhysicalAlloc 4 KB-aligned in 0xE0000000), and one plane lost its write
+  watch across the free / re-allocate. **Fix: `src/bink_trace.cpp`** hooks sub_8254B390 (REX_HOOK_RAW, original via
+  __imp__) and after each plane: TriggerPhysicalMemoryCallbacks(cpu, size) then
+  **EnablePhysicalMemoryAccessCallbacks(physical, size, true, false)**; `--bink_rewatch` (default true).
+  `--bink_trace=true` logs planes, BinkRegisterFrameBuffers (sub_82C00160) and per-plane hashes for 20 s per video.
+  Bink calls in the video-open routine 0x825DA6B0: BinkOpen 0x82C001B0, BinkGetFrameBuffersInfo 0x82C00088,
+  Create_Bink_textures 0x8254B498, BinkRegisterFrameBuffers 0x82C00160. Probably a renderer/SDK watch-state bug.
+- **First run (17:19): menus, Bink videos, tutorial and pause menu work.** No errors, no unregistered functions,
+  0 failed shaders / unsupported prims / textures; 658 draws, 65 resolves a frame; 16.8 ms frames (~60 FPS), gameplay
+  speed at 60 not yet checked. Audio clean.
+- **Hooks:** generated functions are weak (`DEFINE_REX_FUNC`); `REX_HOOK_RAW(sub_X)` in src overrides one and
+  `__imp__sub_X(ctx, base)` calls the original (rex/hook.h). Codegen also has `[[midasm_hook]]`.
+- **Build 1 (17:06) failed:** `use of undeclared label 'loc_82478A84'` in sub_82478970. Cause (SDK
+  phase_register.cpp): a function with C++ EH info is grown to the highest IP in its FuncInfo's IP-to-state map; catch
+  funclets share the parent's FuncInfo, so a funclet swallowed the next funclet's body. **SDK patch
+  `0039-eh-size-stop-at-next-pdata.patch`** stops the growth at the next PDATA begin; **OWN_PATCHES wf39**.
+  0x829AE9F0 = _CxxThrowException.
+- **Codegen rounds (16:52-17:04):** round 1: 5 starts (0x82783828/850, 0x82768BF0, 0x82B6D400/420); gap scan 1: 272
+  (`default_functions_scan.toml`); round 2: 2 more (0x8279A948, 0x82790658); gap scan 2: 0 new. Not starts (labels
+  after a `bt`): 0x82961320, 0x82961340.
+- **Logs:** `out\build\win-amd64-relwithdebinfo\logs\wwof_NNN.log`. User data `Documents\wwof`.
+- **setjmp 0x829B6810 / longjmp 0x829B7120** (XDK CRT pair; setjmp has no .pdata entry, so it is also a function
+  start in default_functions.toml). **Lua 5.1 raises every script error with longjmp.**
+- **Templates copied from `007bloodstone` (3 Dec 07:20):** build scripts (work folder `C:\rexglue-src-wwof`),
+  gapscan.py (WWOF section bounds), `tools\sdk-patches` 0001-0038, `native-plugin\patches` 0001-0029 / 0090-0100 /
+  0102-0107 / 0109-0122 / 0200-0203 (byte-identical to Blood Stone's), crash handler, version log, achievement list.
+  WWOF's own renderer patches start at 0300.
+
+## The game (from default.xex, decrypted 3 Dec)
+
+- **Title ID 575207DA**, media ID 5C431162, version 0.0.0.4 (base 0.0.0.4), disc 1 of 1. Regions 00FF00FF.
+  `game.ver` on the disc says 1.0.0.
+- **One executable**, original PE name `wanted_xbox360_public.exe`. Imports xboxkrnl + xam only. Retail AES,
+  **basic compression** (no LZX). **XDK 2.0.7978**.
+- Image base 0x82000000, size 0xDF0000, **entry 0x829D5228**, default stack 0x80000.
+- Sections: .rdata 0x82000400-0x82136B68, **.pdata 0x82136C00-0x82188C38 (41,991 entries)**, BINKBSS,
+  **.text 0x82190000-0x82BFF66C (10.4 MB)**, **BINK 0x82BFF800-0x82C0F3E0 (second code section)**, .data
+  0x82C10000-0x82D86B48 (1.5 MB), .XBMOVIE, BINKDATA, .idata 0x82D90000, .XBLD, .reloc.
+- **Engine: GRIN's Diesel.** PhysX 2.8.1, OpenAL, Bink, Lua 5.1. No Scaleform.
+- **Engine config `dieselx.cfg`** (disc root): `[xbox]` `max_lighting_resolution_width/height = 1120x640`,
+  `vsync_interval = 1`, `vsync_threshold = 100`, `platform_intensity_scale = 0.65`. Other keys: `msaa_samples`,
+  `msaa_swap_chain`, `triple_buffered`, `srgb_swap_chain`. Try these before writing hooks.
+- **Frame rate:** Lua-bound `set_fixed_timestep`, `set_dynamic_timestep`, `set_forced_timestep`, `cap_framerate`,
+  `lock_framerate`.
+- Resolution / aspect strings: `screen_resolution`, `target_screen_resolution`, `aspect_ratio`, `set_fov`,
+  `reference_fov`, `video_widescreen`, `video_letterbox`, `widescreen_zoom`.
+- **Data:** `bundles/quick.bundle`, `stream.bundle`; `LinearFile\*.des` + `*.fcl.segs` per level, `data\movies`
+  (Bink), `compiled\x360\context.xmb`.
+- **Mouse/keyboard:** an input layer with `mouse`, `keyboard` events (shared with the PC build).
+- **Single player only.** Also on PC (Steam app 21070, delisted) and PS3. YouTube reference used for lighting:
+  "Wanted: Weapons of Fate - Intro & Mission #1" (PC footage).
+
+## Plan
+
+1. ~~Setup~~, ~~codegen~~, ~~first boot~~, ~~Bink~~, lighting (tile-edge lines, lamp glow left).
+2. **Frame rate:** timestep / cap functions, `vsync_interval`; bullet time and bullet curving at 60.
+3. ~~Render scale~~ (0302; glow / exposure at 3x to compare), launcher + installer, controls (PlayStation prompts, keyboard and mouse from PC binds).
+
+## Lessons from the other ports (apply from day one)
+
+- **Every rewrite of a PC file goes out from a new staging folder; check its size on the PC after.**
+- **After an SDK change to the recompiler, run codegen with `--ignore-stamp`.**
+- **After the first codegen, run the CMake configure again. After any function .toml change, run codegen by hand
+  before building.**
+- **Check the renderer DLL's size and date in the build folder before testing.**
+- Native renderer patches are re-applied from a clean checkout by `tools\build_native.bat`: no tag bump needed for
+  them. OWN_PATCHES only for SDK patches.
+- **Test in a fresh Command Prompt** (leftover `BOTS_GFX_*` switches override defaults).
+- Delete `Documents\wwof\cache\native` after a renderer change.
+- Traces: `timeout /t 8 /nobreak >nul & type nul > trace-now`, then click back into the game; wait before closing.
+- Batch files: no parentheses in `rem` lines inside `if (...)` blocks.
+- Patch overview for all games: project doc `claude/patches.md`.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| Project folder | `%USERPROFILE%\source\repos\wwof` |
+| Game files (extracted disc) | `wwof\wwof-game` |
+| Tools | `tools\xexinfo.py` |
+| Logs | `out\build\win-amd64-relwithdebinfo\logs` |
+| GitHub repository | not created yet |
+| SDK | ReXGlue v0.10.1 (`bd833a2`) + Skullburglar's SDK patches + `tools/sdk-patches`, own folder `C:\rexglue-src-wwof` |
+| Native renderer | Skullburglar `67aacb28` + `native-plugin/patches` (patched tree: `C:\rexglue-src-wwof\skullburglar\src\gfx\vk`) |
+| User data | `Documents\wwof` |
+
+## Commands (x64 Native Tools prompt)
+
+```bat
+cd %USERPROFILE%\source\repos\wwof
+tools\build_native.bat
+C:\rexglue-src-wwof\rexglue-sdk\out\install\win-amd64\bin\rexgluerd.exe codegen wwof_manifest.toml
+rem add --ignore-stamp to codegen after an SDK codegen patch
+cmake --preset win-amd64-relwithdebinfo -DCMAKE_PREFIX_PATH=C:/rexglue-src-wwof/rexglue-sdk/out/install/win-amd64
+cmake --build out\build\win-amd64-relwithdebinfo
+out\build\win-amd64-relwithdebinfo\wwof.exe --game_data_root=%CD%\wwof-game
+rem trace: set BOTS_GFX_TRACE_TEXTURES=1 and add 2> trace.txt
+```
+
+## Open questions
+
+- Whether `dieselx.cfg` keys are honoured as-is, and where the Lua timestep / framerate functions land.
+- The bundle / .des / .fcl.segs formats.
+- Whether the PC input layer (mouse/keyboard) is reachable in the 360 build.

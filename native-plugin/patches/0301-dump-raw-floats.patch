@@ -1,0 +1,69 @@
+# wwof (3 Dec 2026): BOTS_DUMP_RAW=1 writes small float resolves (up to 4096 texels) as text beside the .ppm
+# (resolve-<n>-<address>.txt: every texel's RGBA). The .ppm clamps negative and HDR values away, so the luminance
+# chain's log values (exposure) couldn't be read. Diagnostic only.
+
+diff --git a/src/gfx/vk/renderer.h b/src/gfx/vk/renderer.h
+index 1c87c30..ec6b712 100644
+--- a/src/gfx/vk/renderer.h
++++ b/src/gfx/vk/renderer.h
+@@ -399,6 +399,8 @@ class Renderer : public Pm4Sink {
+   uint32_t frame_time_head_ = 0;
+   bool overlay_graph_ = false;
+   float brightness_ = 1.0f;
++  // wwof (0301): BOTS_DUMP_RAW=1: the last small float image ReadImage read, RGBA per texel (DumpResolve writes it).
++  std::vector<float> dump_raw_;
+   static const uint32_t kToastFont[192];  // SetToast
+   float toast_alpha_ = 0.0f;
+   uint32_t toast_text_[20] = {};
+diff --git a/src/gfx/vk/renderer.cpp b/src/gfx/vk/renderer.cpp
+index dced50d..6ea47db 100644
+--- a/src/gfx/vk/renderer.cpp
++++ b/src/gfx/vk/renderer.cpp
+@@ -2145,6 +2145,22 @@ void Renderer::DumpResolve(const Image& image, uint32_t address) {
+       std::fwrite(rgb.data(), 1, rgb.size(), f);
+       std::fclose(f);
+     }
++    // wwof (0301): BOTS_DUMP_RAW=1: small float images also as text, every texel's RGBA (negative and HDR values the
++    // .ppm clamps away: the luminance chain's log values).
++    if (!dump_raw_.empty()) {
++      std::snprintf(path, sizeof(path), "%s/resolve-%02llu-%08X.txt", dump_dir, (unsigned long long)stats_.resolves,
++                    address);
++      if (FILE* f = std::fopen(path, "w")) {
++        std::fprintf(f, "%u x %u (host) RGBA\n", width, height);
++        for (uint32_t y = 0; y < height; ++y) {
++          for (uint32_t x = 0; x < width; ++x) {
++            const float* t = &dump_raw_[(size_t(y) * width + x) * 4];
++            std::fprintf(f, "%u,%u: %g %g %g %g\n", x, y, t[0], t[1], t[2], t[3]);
++          }
++        }
++        std::fclose(f);
++      }
++    }
+   }
+   BeginCommands(kGpuOther);
+ }
+@@ -2211,6 +2227,24 @@ bool Renderer::ReadImage(const Image& image, std::vector<uint8_t>& rgb, uint32_t
+   width = image.width, height = image.height;
+   rgb.resize(size_t(width) * height * 3);
+   const auto* src = static_cast<const uint8_t*>(mapped.pMappedData);
++  // wwof (0301): BOTS_DUMP_RAW=1 keeps a small float image's values for DumpResolve.
++  static const bool dump_raw = std::getenv("BOTS_DUMP_RAW") != nullptr;
++  dump_raw_.clear();
++  if (dump_raw && size_t(width) * height <= 4096 &&
++      (image.format == VK_FORMAT_R16G16B16A16_SFLOAT || image.format == VK_FORMAT_R32_SFLOAT)) {
++    dump_raw_.resize(size_t(width) * height * 4);
++    for (size_t i = 0; i < size_t(width) * height; ++i) {
++      float* t = &dump_raw_[i * 4];
++      if (image.format == VK_FORMAT_R32_SFLOAT) {
++        std::memcpy(t, src + i * 4, 4);
++        t[1] = t[2] = t[3] = 0.0f;
++      } else {
++        uint16_t h[4];
++        std::memcpy(h, src + i * 8, 8);
++        for (int k = 0; k < 4; ++k) t[k] = Half(h[k]);
++      }
++    }
++  }
+   for (size_t i = 0; i < size_t(width) * height; ++i) {
+     float c[3];
+     if (image.format == VK_FORMAT_R8_UNORM) {

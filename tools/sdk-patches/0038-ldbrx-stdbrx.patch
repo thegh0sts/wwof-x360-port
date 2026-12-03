@@ -1,0 +1,87 @@
+ReXGlue codegen: build ldbrx and stdbrx (byte-reversed doubleword load/store).
+
+The disassembler decodes both (PPC_INST_LDBRX / PPC_INST_STDBRX, from its Cell table), but codegen had no builder for
+them, so it emitted REX_UNIMPLEMENTED, which throws at run time. 007 Blood Stone uses ldbrx 11 times in 6 functions;
+the first (0x82474AF4 in sub_824747E0) crashed the game at start-up (1 Dec 2026). Written like lwbrx / stwbrx, with
+the 64-bit load/store macros (MMIO variants when the address may be MMIO).
+
+diff --git a/src/codegen/builders.h b/src/codegen/builders.h
+index 24894f2..e2f3859 100644
+--- a/src/codegen/builders.h
++++ b/src/codegen/builders.h
+@@ -301,6 +301,7 @@ bool build_ld(BuilderContext& ctx);
+ bool build_ldu(BuilderContext& ctx);
+ bool build_ldx(BuilderContext& ctx);
+ bool build_ldux(BuilderContext& ctx);
++bool build_ldbrx(BuilderContext& ctx);
+ 
+ // Atomic load and reserve
+ bool build_lwarx(BuilderContext& ctx);
+@@ -346,6 +347,7 @@ bool build_std(BuilderContext& ctx);
+ bool build_stdu(BuilderContext& ctx);
+ bool build_stdx(BuilderContext& ctx);
+ bool build_stdux(BuilderContext& ctx);
++bool build_stdbrx(BuilderContext& ctx);
+ 
+ // Floating point stores
+ bool build_stfd(BuilderContext& ctx);
+diff --git a/src/codegen/builders/memory.cpp b/src/codegen/builders/memory.cpp
+index a20762c..4b9190b 100644
+--- a/src/codegen/builders/memory.cpp
++++ b/src/codegen/builders/memory.cpp
+@@ -201,6 +201,18 @@ bool build_ldux(BuilderContext& ctx) {
+   return true;
+ }
+ 
++// Byte-reversed doubleword load (little-endian 64-bit), as lwbrx for 32 bits. The disassembler decodes it (it's in
++// its Cell table), but there was no builder, so codegen emitted REX_UNIMPLEMENTED, which throws at run time
++// (Blood Stone: 11 uses in 6 functions, the first crashing at start-up in sub_824747E0).
++bool build_ldbrx(BuilderContext& ctx) {
++  ctx.print("\t{}.u64 = __builtin_bswap64({}(", ctx.r(ctx.insn.operands[0]),
++            ctx.mmio_check_x_form() ? "REX_MM_LOAD_U64" : "REX_LOAD_U64");
++  if (ctx.insn.operands[1] != 0)
++    ctx.print("{}.u32 + ", ctx.r(ctx.insn.operands[1]));
++  ctx.println("{}.u32));", ctx.r(ctx.insn.operands[2]));
++  return true;
++}
++
+ //=============================================================================
+ // Atomic Load and Reserve
+ //=============================================================================
+@@ -437,6 +449,16 @@ bool build_stdx(BuilderContext& ctx) {
+   return true;
+ }
+ 
++// Byte-reversed doubleword store, the counterpart of ldbrx (as stwbrx for 32 bits).
++bool build_stdbrx(BuilderContext& ctx) {
++  ctx.print("{}", ctx.mmio_check_x_form() ? "\tREX_MM_STORE_U64(" : "\tREX_STORE_U64(");
++  if (ctx.insn.operands[1] != 0)
++    ctx.print("{}.u32 + ", ctx.r(ctx.insn.operands[1]));
++  ctx.println("{}.u32, __builtin_bswap64({}.u64));", ctx.r(ctx.insn.operands[2]),
++              ctx.r(ctx.insn.operands[0]));
++  return true;
++}
++
+ bool build_stdux(BuilderContext& ctx) {
+   emitStoreXFormWithUpdate(ctx, "REX_STORE_U64", "REX_MM_STORE_U64", "u64");
+   return true;
+diff --git a/src/codegen/instruction_dispatch.cpp b/src/codegen/instruction_dispatch.cpp
+index 40ae269..184d4db 100644
+--- a/src/codegen/instruction_dispatch.cpp
++++ b/src/codegen/instruction_dispatch.cpp
+@@ -232,6 +232,7 @@ static const std::unordered_map<int, Builder>& GetDispatchTable() {
+       {PPC_INST_LDU, build_ldu},
+       {PPC_INST_LDX, build_ldx},
+       {PPC_INST_LDUX, build_ldux},
++      {PPC_INST_LDBRX, build_ldbrx},
+       {PPC_INST_LWARX, build_lwarx},
+       {PPC_INST_LDARX, build_ldarx},
+       {PPC_INST_LFD, build_lfd},
+@@ -267,6 +268,7 @@ static const std::unordered_map<int, Builder>& GetDispatchTable() {
+       {PPC_INST_STDU, build_stdu},
+       {PPC_INST_STDX, build_stdx},
+       {PPC_INST_STDUX, build_stdux},
++      {PPC_INST_STDBRX, build_stdbrx},
+       {PPC_INST_STFD, build_stfd},
+       {PPC_INST_STFDU, build_stfdu},
+       {PPC_INST_STFDUX, build_stfdux},

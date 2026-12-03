@@ -1,0 +1,384 @@
+# wwof (3 Dec 2026): EDRAM colour -> depth transfer (a depth surface takes over newer colour data at its base).
+#
+# Wanted: Weapons of Fate restores its G-buffer depth before lighting by drawing the resolved D24S8 texture as 8888
+# colour into the depth buffer's EDRAM tiles, then binds those tiles as depth/stencil (draws 429031-429033 of a
+# warehouse frame). Renderer::Own only moved data into colour surfaces, so the depth surface kept stale contents and
+# the lights' depth/stencil tests failed: light buffer black, scene black, only fog and sky (white). Now a depth
+# surface takes over a colour surface at the same base and pitch written more recently: one pass writes depth
+# (gl_FragDepth = bits >> 8, as D24 unorm or 20e4 float) and clears stencil, then 8 passes write the stencil bits
+# through the stencil write mask (no shader stencil export needed). BOTS_GFX_COLOR_TO_DEPTH=0 turns it off.
+# The depth pixels take their bits from the other 40-sample half of each 80-sample EDRAM tile (Xenos depth tiles
+# are stored with their halves swapped; without it, 40-pixel vertical stripes in the lighting).
+# BOTS_GFX_DEPTH_TILE_SWAP=0 copies straight.
+# The restored depth is raised by 2 steps of 24-bit depth (BOTS_GFX_C2D_DEPTH_BIAS): the host depth buffer is float,
+# so geometry the game re-draws with LEQUAL against the restored depth failed about half the time (dark scene).
+# BOTS_GFX_C2D_SWAP_RB=1: red and blue of the colour swapped before decoding (diagnostic).
+# BOTS_GFX_C2D_FAR=1: the restored depth is 1.0 everywhere (diagnostic). The settings are printed once ("c2d:").
+diff --git a/src/gfx/vk/renderer.h b/src/gfx/vk/renderer.h
+index fe3afdf..1c87c30 100644
+--- a/src/gfx/vk/renderer.h
++++ b/src/gfx/vk/renderer.h
+@@ -415,7 +415,8 @@ class Renderer : public Pm4Sink {
+   int32_t Host(int32_t v) const { return int32_t(Host(uint32_t(std::max(v, 0)))); }
+   bool ReadImage(const Image& image, std::vector<uint8_t>& rgb, uint32_t& width, uint32_t& height);
+   void DumpResolve(const Image& image, uint32_t address);
+-  Image* Own(const SurfaceKey& key, Image* image);
++  // float_depth (depth surfaces): the surface is D24FS8 (wwof 0300: colour data taken over by a depth surface).
++  Image* Own(const SurfaceKey& key, Image* image, bool float_depth = false);
+   Image* ResolveTexture(uint32_t address, uint32_t format, uint32_t width, uint32_t height, bool depth_value = false,
+                         bool is_signed = false);
+   // depth_or_layers: Z size of 3D images, array layers otherwise (6 for cubes).
+@@ -584,6 +585,10 @@ class Renderer : public Pm4Sink {
+   static constexpr uint32_t kTransferResolve = 300;     // Transfer destination: a colour resolve (exponent bias)
+   static constexpr uint32_t kTransferResolveMsaa2 = 302;  // ... from a 2x MSAA surface: the average of 1x2 samples
+   static constexpr uint32_t kTransferResolveMsaa4 = 303;  // ... from a 4x MSAA surface: the average of 2x2 samples
++  // wwof (0300): transfer destinations that write a depth surface (D24S8 / D24FS8) from a colour surface's 32 bits:
++  // depth = bits >> 8, stencil = bits & 0xFF (the inverse of kTransferDepth / kTransferFloatDepth).
++  static constexpr uint32_t kTransferToDepth = 400;
++  static constexpr uint32_t kTransferToFloatDepth = 401;
+   static bool IsTransferable(uint32_t format);
+   bool InitTransfers();
+   void DestroyTransfers();
+@@ -591,6 +596,11 @@ class Renderer : public Pm4Sink {
+   VkPipeline TransferPipeline(uint32_t source_format, uint32_t dest_format, VkFormat host_format);
+   // A full-screen triangle (transfer_vs_) into one colour attachment, dynamic viewport and scissor.
+   VkPipeline FullscreenPipeline(VkShaderModule fs, VkFormat format, VkPipelineLayout layout);
++  // wwof (0300): a full-screen pipeline into a depth/stencil attachment only. stencil_pass: depth write off, stencil
++  // written through the dynamic write mask (one bit per pass, no shader stencil export needed).
++  VkPipeline DepthTransferPipeline(uint32_t source_format, uint32_t dest_format, bool stencil_pass, VkFormat format);
++  // wwof (0300): a colour surface's bits into a depth surface (EDRAM colour -> depth reinterpretation).
++  void TransferToDepth(Image& source, uint32_t source_format, Image& dest, bool float_depth);
+   bool InitPresent();
+   // samples_x/y: a resolve from an MSAA surface, which the host keeps at sample resolution; each destination texel
+   // reads the samples_x x samples_y block at its position (averaged by kTransferResolveMsaa2/4, else the first).
+@@ -1245,6 +1255,7 @@ class Renderer : public Pm4Sink {
+   VkShaderModule transfer_vs_ = VK_NULL_HANDLE;
+   std::vector<VkShaderModule> transfer_modules_;
+   std::map<std::tuple<uint32_t, uint32_t, VkFormat>, VkPipeline> transfer_pipelines_;
++  std::map<std::tuple<uint32_t, uint32_t, bool>, VkPipeline> depth_transfer_pipelines_;  // wwof (0300)
+   VkDescriptorSetLayout present_set_layout_ = VK_NULL_HANDLE;
+   VkPipelineLayout present_layout_ = VK_NULL_HANDLE;
+   VkPipeline present_pipeline_ = VK_NULL_HANDLE;
+diff --git a/src/gfx/vk/renderer.cpp b/src/gfx/vk/renderer.cpp
+index 325db14..dced50d 100644
+--- a/src/gfx/vk/renderer.cpp
++++ b/src/gfx/vk/renderer.cpp
+@@ -1502,10 +1502,12 @@ Renderer::Image* Renderer::Surface(const rg::RegisterFile& regs, bool depth, uin
+   const auto surface = regs.Get<rg::reg::RB_SURFACE_INFO>();
+   uint32_t base, format;
+   bool is_64bpp = false;
++  bool float_depth = false;  // wwof (0300)
+   if (depth) {
+     const auto info = regs.Get<rg::reg::RB_DEPTH_INFO>();
+     // Both depth formats are one host format (D32_SFLOAT_S8_UINT); keep a single image per base.
+     base = info.depth_base, format = 0;
++    float_depth = info.depth_format == xe::DepthRenderTargetFormat::kD24FS8;
+   } else {
+     const auto info = regs.Get<rg::reg::RB_COLOR_INFO>(rg::reg::RB_COLOR_INFO::rt_register_indices[color_index]);
+     // Formats that only differ in blending precision share storage; gamma is applied by the shader, so
+@@ -1524,7 +1526,7 @@ Renderer::Image* Renderer::Surface(const rg::RegisterFile& regs, bool depth, uin
+   if (!pitch) return nullptr;
+   const SurfaceKey key{base, depth, format, pitch};
+   auto& slot = surfaces_[key];
+-  if (slot) return Own(key, slot.get());
++  if (slot) return Own(key, slot.get(), float_depth);
+ 
+   // No height on Xenos: the surface can extend to the end of EDRAM.
+   const uint32_t pitch_tiles = ((pitch + kTileWidthSamples - 1) / kTileWidthSamples) << is_64bpp;
+@@ -1535,7 +1537,7 @@ Renderer::Image* Renderer::Surface(const rg::RegisterFile& regs, bool depth, uin
+     return nullptr;
+   }
+   slot = std::move(image);
+-  return Own(key, slot.get());
++  return Own(key, slot.get(), float_depth);
+ }
+ 
+ void Renderer::SampleGrid(const rg::RegisterFile& regs, uint32_t& x, uint32_t& y) {
+@@ -1556,9 +1558,39 @@ void Renderer::SampleGrid(const rg::RegisterFile& regs, uint32_t& x, uint32_t& y
+ }
+ 
+ // If another format's surface at the same base and pitch was written more recently, takes over its contents.
+-Renderer::Image* Renderer::Own(const SurfaceKey& key, Image* image) {
++Renderer::Image* Renderer::Own(const SurfaceKey& key, Image* image, bool float_depth) {
+   const auto [base, depth, format, pitch] = key;
+-  if (depth || !IsTransferable(format)) return image;
++  if (depth) {
++    // wwof (0300): a depth surface takes over a colour surface written more recently at the same base and pitch.
++    // Wanted: Weapons of Fate restores its G-buffer depth by drawing the resolved D24S8 texture as 8888 colour into
++    // the depth buffer's EDRAM tiles (rt0 base = depth base), then binds them as depth/stencil for its lights: on
++    // Xenos that's the same bits. Without this the depth surface kept stale contents and almost every light failed
++    // its depth / stencil test (black scene, only fog and sky). BOTS_GFX_COLOR_TO_DEPTH=0 turns it off.
++    static const bool enabled = [] {
++      const char* v = std::getenv("BOTS_GFX_COLOR_TO_DEPTH");
++      return !(v && *v == '0');
++    }();
++    if (!enabled) return image;
++    Image* newest = nullptr;
++    uint32_t newest_format = 0;
++    for (auto& [other_key, other] : surfaces_) {
++      const auto [other_base, other_depth, other_format, other_pitch] = other_key;
++      if (other_depth || other_base != base || other_pitch != pitch || !IsTransferable(other_format)) continue;
++      if (other->written <= image->written) continue;
++      if (!newest || other->written > newest->written) newest = other.get(), newest_format = other_format;
++    }
++    if (newest) {
++      if (trace_textures_) {
++        std::fprintf(stderr, "transfer: base %X pitch %u fmt %u -> depth%s (%ux%u -> %ux%u)\n", base, pitch,
++                     newest_format, float_depth ? " 20e4" : "", newest->width, newest->height, image->width,
++                     image->height);
++      }
++      TransferToDepth(*newest, newest_format, *image, float_depth);
++      image->written = newest->written;
++    }
++    return image;
++  }
++  if (!IsTransferable(format)) return image;
+   Image* newest = nullptr;
+   uint32_t newest_format = 0;
+   for (auto& [other_key, other] : surfaces_) {
+diff --git a/src/gfx/vk/transfer.cpp b/src/gfx/vk/transfer.cpp
+index fbe7527..3eee1f6 100644
+--- a/src/gfx/vk/transfer.cpp
++++ b/src/gfx/vk/transfer.cpp
+@@ -7,6 +7,7 @@
+ // that data through the guest's 32-bit texel bits. Only 32bpp colour formats so far.
+ #include <algorithm>
+ #include <cstdio>
++#include <cstdlib>
+ #include <string>
+ 
+ #include <SPIRV/GlslangToSpv.h>
+@@ -46,7 +47,9 @@ layout(set = 0, binding = 0) uniform sampler2D source;
+ layout(set = 0, binding = 1) uniform usampler2D stencil;
+ #endif
+ layout(push_constant) uniform Constants { ivec2 dest_size; ivec2 dest_offset; float scale; };
++#if DST < 400
+ layout(location = 0) out vec4 result;
++#endif
+ 
+ uint To7e3(float f) {
+   uint u = floatBitsToUint(clamp(f, 0.0, 31.875));
+@@ -63,10 +66,27 @@ uint To20e4(float f) {
+   u = u < 0x38800000u ? ((u & 0x7FFFFFu) | 0x800000u) >> min(113u - (u >> 23), 24u) : u + 0xC8000000u;
+   return ((u + 3u + ((u >> 3) & 1u)) >> 3) & 0xFFFFFFu;
+ }
++// wwof (0300): the inverse of To20e4 (20e4: 4-bit exponent biased by 15, 20-bit mantissa; exponent 0 is denormal).
++float From20e4(uint v) {
++  uint m = v & 0xFFFFFu, e = (v >> 20) & 0xFu;
++  return e == 0u ? float(m) * exp2(-34.0) : uintBitsToFloat(((e + 112u) << 23) | (m << 3));
++}
+ uint ToUnorm(float f, float scale) { return uint(round(clamp(f, 0.0, 1.0) * scale)); }
+ 
+ void main() {
++#if DST == 400 || DST == 401
++  // wwof (0300): Xenos keeps depth tiles (80 samples wide) with their two 40-sample halves swapped relative to colour,
++  // so a depth pixel takes its bits from the other half of the tile. dest_offset.x = the half-tile width in host
++  // pixels (0: no swap).
++  ivec2 q = ivec2(gl_FragCoord.xy);
++  if (dest_offset.x > 0) {
++    q.x += (q.x % (2 * dest_offset.x)) < dest_offset.x ? dest_offset.x : -dest_offset.x;
++    q.x = min(q.x, dest_size.x - 1);
++  }
++  ivec2 p = q * SOURCE_SIZE / dest_size;
++#else
+   ivec2 p = (ivec2(gl_FragCoord.xy) - dest_offset) * SOURCE_SIZE / dest_size;
++#endif
+   vec4 v = FETCH(p);
+ #if DST == 200
+   result = vec4(v.r, 0.0, 0.0, 0.0);
+@@ -106,7 +126,23 @@ void main() {
+ #else
+   bits = floatBitsToUint(v.r);
+ #endif
+-#if DST == 0
++#if DST == 400 || DST == 401
++  // wwof (0300): dest_offset.y bit 16: the colour's red and blue swapped before decoding (BOTS_GFX_C2D_SWAP_RB=1).
++  if ((uint(dest_offset.y) & 0x10000u) != 0u) bits = (bits & 0xFF00FF00u) | ((bits >> 16) & 0xFFu) | ((bits & 0xFFu) << 16);
++  // wwof (0300): colour bits into a depth surface. scale < 0: the depth pass (stencil cleared by the pipeline);
++  // scale = n: the pass for stencil bit n, which keeps only the pixels that have it.
++  // The value is raised by dest_offset.y steps of the 24-bit format: the host depth buffer is 32-bit float, so the
++  // guest's re-drawn geometry (LEQUAL against the restored depth) lands anywhere inside the 24-bit step it was
++  // rounded to, and about half of it failed the test (WWOF's per-vertex ambient pass, then a black scene).
++  uint d24 = min((bits >> 8) + (uint(dest_offset.y) & 0xFFFFu), 0xFFFFFFu);
++#if DST == 400
++  gl_FragDepth = float(d24) * (1.0 / 16777215.0);
++#else
++  gl_FragDepth = From20e4(d24);
++#endif
++  if ((uint(dest_offset.y) & 0x20000u) != 0u) gl_FragDepth = 1.0;  // BOTS_GFX_C2D_FAR=1 (diagnostic)
++  if (scale >= 0.0 && ((bits >> uint(scale)) & 1u) == 0u) discard;
++#elif DST == 0
+   result = unpackUnorm4x8(bits);
+ #elif DST == 2
+   result = vec4(uvec4(bits, bits >> 10, bits >> 20, 0u) & uvec4(0x3FFu)) / 1023.0;
+@@ -214,6 +250,7 @@ void Renderer::DestroyTransfers() {
+   const VkDevice dev = device_->device();
+   DestroySceneFill();
+   for (auto& [k, pipeline] : transfer_pipelines_) vk_.vkDestroyPipeline(dev, pipeline, nullptr);
++  for (auto& [k, pipeline] : depth_transfer_pipelines_) vk_.vkDestroyPipeline(dev, pipeline, nullptr);  // wwof
+   for (VkShaderModule module : transfer_modules_) vk_.vkDestroyShaderModule(dev, module, nullptr);
+   if (transfer_layout_) vk_.vkDestroyPipelineLayout(dev, transfer_layout_, nullptr);
+   if (present_pipeline_) vk_.vkDestroyPipeline(dev, present_pipeline_, nullptr);
+@@ -362,4 +399,162 @@ void Renderer::Transfer(Image& source, uint32_t source_format, Image& dest, uint
+   ++stats_.transfers;
+ }
+ 
++
++// wwof (0300): see DepthTransferPipeline in renderer.h.
++VkPipeline Renderer::DepthTransferPipeline(uint32_t source_format, uint32_t dest_format, bool stencil_pass,
++                                           VkFormat format) {
++  VkPipeline& pipeline = depth_transfer_pipelines_[{source_format, dest_format, stencil_pass}];
++  if (pipeline) return pipeline;
++  const std::string source = "#version 450\n#define SRC " + std::to_string(source_format) + "\n#define DST " +
++                             std::to_string(dest_format) + "\n" + kFragmentShader;
++  const VkShaderModule fs = CreateShaderModule(EShLangFragment, source);
++  if (!fs) return VK_NULL_HANDLE;
++  const VkPipelineShaderStageCreateInfo stages[2] = {
++      {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, transfer_vs_,
++       "main", nullptr},
++      {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_FRAGMENT_BIT, fs, "main",
++       nullptr},
++  };
++  VkPipelineVertexInputStateCreateInfo vertex_input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
++  VkPipelineInputAssemblyStateCreateInfo input_assembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
++  input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
++  VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
++  viewport.viewportCount = viewport.scissorCount = 1;
++  VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
++  raster.lineWidth = 1.0f;
++  VkPipelineMultisampleStateCreateInfo multisample{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
++  multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
++  VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
++  depth.depthTestEnable = VK_TRUE;
++  depth.depthWriteEnable = stencil_pass ? VK_FALSE : VK_TRUE;
++  depth.depthCompareOp = VK_COMPARE_OP_ALWAYS;
++  depth.stencilTestEnable = VK_TRUE;
++  depth.front = {VK_STENCIL_OP_KEEP, VK_STENCIL_OP_REPLACE, VK_STENCIL_OP_REPLACE, VK_COMPARE_OP_ALWAYS, 0xFF, 0xFF, 0};
++  depth.back = depth.front;
++  VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
++  const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
++                                           VK_DYNAMIC_STATE_STENCIL_WRITE_MASK, VK_DYNAMIC_STATE_STENCIL_REFERENCE};
++  VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
++  dynamic.dynamicStateCount = 4;
++  dynamic.pDynamicStates = dynamic_states;
++  VkPipelineRenderingCreateInfo rendering{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
++  rendering.depthAttachmentFormat = rendering.stencilAttachmentFormat = format;
++  VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &rendering};
++  info.stageCount = 2;
++  info.pStages = stages;
++  info.pVertexInputState = &vertex_input;
++  info.pInputAssemblyState = &input_assembly;
++  info.pViewportState = &viewport;
++  info.pRasterizationState = &raster;
++  info.pMultisampleState = &multisample;
++  info.pDepthStencilState = &depth;
++  info.pColorBlendState = &blend;
++  info.pDynamicState = &dynamic;
++  info.layout = transfer_layout_;
++  if (vk_.vkCreateGraphicsPipelines(device_->device(), pipeline_cache_, 1, &info, nullptr, &pipeline) != VK_SUCCESS) {
++    pipeline = VK_NULL_HANDLE;
++  }
++  return pipeline;
++}
++
++// wwof (0300): one pass for depth (stencil set to 0), then one per stencil bit: each keeps the pixels whose colour
++// bits have that bit and writes it through the write mask.
++void Renderer::TransferToDepth(Image& source, uint32_t source_format, Image& dest, bool float_depth) {
++  const uint32_t dest_format = float_depth ? kTransferToFloatDepth : kTransferToDepth;
++  const VkPipeline depth_pipeline = DepthTransferPipeline(source_format, dest_format, false, dest.format);
++  const VkPipeline stencil_pipeline = DepthTransferPipeline(source_format, dest_format, true, dest.format);
++  if (!depth_pipeline || !stencil_pipeline) return;
++  BeginCommands(kGpuTransfer);
++  if (transient_sets_ + 1 > kTransientSetCount) {
++    Flush();
++    BeginCommands(kGpuTransfer);
++  }
++  const VkDescriptorSet set = AllocateSet(transfer_set_layout_);
++  if (!set) return;
++  const VkDescriptorImageInfo image_info{sampler_, source.view, VK_IMAGE_LAYOUT_GENERAL};
++  const VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set, 0, 0, 1,
++                                   VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &image_info, nullptr, nullptr};
++  vk_.vkUpdateDescriptorSets(device_->device(), 1, &write, 0, nullptr);
++
++  const uint32_t width = dest.width, height = dest.height;
++  EndRendering("transfer to depth");
++  Image* const read_image = &source;
++  Image* const write_image = &dest;
++  Access({&read_image, 1}, {&write_image, 1});
++  VkRenderingAttachmentInfo attachment{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
++  attachment.imageView = dest.view;
++  attachment.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
++  attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
++  attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
++  VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
++  const VkExtent2D used = source.used_width ? VkExtent2D{std::min(source.used_width, width),
++                                                          std::min(source.used_height, height)}
++                                            : VkExtent2D{width, height};
++  rendering.renderArea = VkRect2D{{0, 0}, used};
++  dest.Use(used.width, used.height);
++  rendering.layerCount = 1;
++  rendering.pDepthAttachment = rendering.pStencilAttachment = &attachment;
++  char what[96];
++  std::snprintf(what, sizeof(what), "transfer %u->depth%s %ux%u", source_format, float_depth ? " 20e4" : "",
++                used.width, used.height);
++  BeginRendering(rendering, what);
++  if (gpu_timing_) {
++    GpuLabel(kGpuTransfer, "transfer " + std::to_string(source_format) + "->depth " + std::to_string(used.width) +
++                               "x" + std::to_string(used.height));
++  }
++  vk_.vkCmdBindDescriptorSets(Cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, transfer_layout_, 0, 1, &set, 0, nullptr);
++  const VkViewport vp{0.0f, 0.0f, float(width), float(height), 0.0f, 1.0f};
++  vk_.vkCmdSetViewport(Cmd(), 0, 1, &vp);
++  vk_.vkCmdSetScissor(Cmd(), 0, 1, &rendering.renderArea);
++  struct {
++    int32_t dest_size[2];
++    int32_t dest_offset[2];
++    float scale;
++  } constants{{int32_t(width), int32_t(height)}, {0, 0}, -1.0f};
++  // Depth tiles swap their 40-sample halves (see the shader). BOTS_GFX_DEPTH_TILE_SWAP=0 copies straight.
++  static const bool tile_swap = [] {
++    const char* v = std::getenv("BOTS_GFX_DEPTH_TILE_SWAP");
++    return !(v && *v == '0');
++  }();
++  if (tile_swap) constants.dest_offset[0] = int32_t(Host(40));
++  // Steps of 24-bit depth added to the restored value (see the shader). BOTS_GFX_C2D_DEPTH_BIAS=n, default 2.
++  static const int32_t depth_bias = [] {
++    const char* v = std::getenv("BOTS_GFX_C2D_DEPTH_BIAS");
++    return v && *v ? int32_t(std::atoi(v)) : 2;
++  }();
++  static const bool swap_rb = [] {
++    const char* v = std::getenv("BOTS_GFX_C2D_SWAP_RB");
++    return v && *v == '1';
++  }();
++  static const bool to_far = [] {
++    const char* v = std::getenv("BOTS_GFX_C2D_FAR");
++    return v && *v == '1';
++  }();
++  constants.dest_offset[1] =
++      std::min(std::max(depth_bias, 0), 0xFFFF) | (swap_rb ? 0x10000 : 0) | (to_far ? 0x20000 : 0);
++  static bool logged = false;
++  if (!logged) {
++    logged = true;
++    std::fprintf(stderr, "c2d: colour -> depth transfers on: tile swap %d, depth bias %d, swap rb %d, far %d\n",
++                 int(tile_swap), int(depth_bias), int(swap_rb), int(to_far));
++  }
++  vk_.vkCmdBindPipeline(Cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, depth_pipeline);
++  vk_.vkCmdSetStencilWriteMask(Cmd(), VK_STENCIL_FACE_FRONT_AND_BACK, 0xFF);
++  vk_.vkCmdSetStencilReference(Cmd(), VK_STENCIL_FACE_FRONT_AND_BACK, 0);
++  vk_.vkCmdPushConstants(Cmd(), transfer_layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
++  vk_.vkCmdDraw(Cmd(), 3, 1, 0, 0);
++  vk_.vkCmdBindPipeline(Cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, stencil_pipeline);
++  vk_.vkCmdSetStencilReference(Cmd(), VK_STENCIL_FACE_FRONT_AND_BACK, 0xFF);
++  for (uint32_t bit = 0; bit < 8; ++bit) {
++    constants.scale = float(bit);
++    vk_.vkCmdSetStencilWriteMask(Cmd(), VK_STENCIL_FACE_FRONT_AND_BACK, 1u << bit);
++    vk_.vkCmdPushConstants(Cmd(), transfer_layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
++    vk_.vkCmdDraw(Cmd(), 3, 1, 0, 0);
++  }
++  bound_pipeline_ = stencil_pipeline;
++  dynamic_valid_ = false;
++  vk_.vkCmdEndRendering(Cmd());
++  ++stats_.transfers;
++}
++
+ }  // namespace bots::gfx::vk

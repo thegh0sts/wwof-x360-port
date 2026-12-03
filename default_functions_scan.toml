@@ -1,0 +1,277 @@
+# Function starts found by tools/gapscan.py (round 1, 3 Dec 2026 17:05): code after a blr/bctr/b in stretches .pdata
+# doesn't cover, not a known start, padding, branch label or switch case. 'ptr' = an address stored in
+# .rdata/.data (vtables, callbacks). Rerun on a new codegen.partition.json until it finds nothing new.
+
+[functions]
+0x821914E8 = { name = "sub_821914E8" }
+0x821915D0 = { name = "sub_821915D0" }
+0x821915F8 = { name = "sub_821915F8" }
+0x82191628 = { name = "sub_82191628" }
+0x82191658 = { name = "sub_82191658" }
+0x82191688 = { name = "sub_82191688" }
+0x821916B8 = { name = "sub_821916B8" }
+0x821916E8 = { name = "sub_821916E8" }
+0x82191718 = { name = "sub_82191718" }
+0x821919A0 = { name = "sub_821919A0" }
+0x82192EFC = { name = "sub_82192EFC" }
+0x82192F5C = { name = "sub_82192F5C" }
+0x821D31CC = { name = "sub_821D31CC" }
+0x821DD0A0 = { name = "sub_821DD0A0" }
+0x82202C34 = { name = "sub_82202C34" }
+0x8220FCA0 = { name = "sub_8220FCA0" }
+0x82226F08 = { name = "sub_82226F08" }
+0x82226F18 = { name = "sub_82226F18" }
+0x82226F28 = { name = "sub_82226F28" }
+0x8222FCD8 = { name = "sub_8222FCD8" }
+0x82248274 = { name = "sub_82248274" }
+0x82248418 = { name = "sub_82248418" }
+0x82248440 = { name = "sub_82248440" }
+0x82248460 = { name = "sub_82248460" }
+0x822484A8 = { name = "sub_822484A8" }
+0x82248528 = { name = "sub_82248528" }
+0x822485E8 = { name = "sub_822485E8" }
+0x82248670 = { name = "sub_82248670" }
+0x822486C0 = { name = "sub_822486C0" }
+0x822486F0 = { name = "sub_822486F0" }
+0x82248718 = { name = "sub_82248718" }
+0x82248770 = { name = "sub_82248770" }
+0x822487A0 = { name = "sub_822487A0" }
+0x822487D0 = { name = "sub_822487D0" }
+0x82248830 = { name = "sub_82248830" }
+0x82248850 = { name = "sub_82248850" }
+0x82248870 = { name = "sub_82248870" }
+0x82248DE8 = { name = "sub_82248DE8" }
+0x8226E37C = { name = "sub_8226E37C" }
+0x8226EB24 = { name = "sub_8226EB24" }
+0x8226EC14 = { name = "sub_8226EC14" }
+0x8226EC2C = { name = "sub_8226EC2C" }
+0x82275888 = { name = "sub_82275888" }
+0x822758CC = { name = "sub_822758CC" }
+0x822759E8 = { name = "sub_822759E8" }
+0x82275A1C = { name = "sub_82275A1C" }
+0x82285554 = { name = "sub_82285554" }
+0x82285CA8 = { name = "sub_82285CA8" }
+0x82285CC0 = { name = "sub_82285CC0" }
+0x82285DB8 = { name = "sub_82285DB8" }
+0x82286EFC = { name = "sub_82286EFC" }
+0x822D2A88 = { name = "sub_822D2A88" }
+0x822DDC38 = { name = "sub_822DDC38" }
+0x822EF478 = { name = "sub_822EF478" }
+0x822EFACC = { name = "sub_822EFACC" }
+0x822EFB00 = { name = "sub_822EFB00" }
+0x822F0968 = { name = "sub_822F0968" }
+0x822F1658 = { name = "sub_822F1658" }
+0x822FF9E8 = { name = "sub_822FF9E8" }
+0x82350658 = { name = "sub_82350658" }
+0x82372E8C = { name = "sub_82372E8C" }
+0x8237BD70 = { name = "sub_8237BD70" }
+0x823A7354 = { name = "sub_823A7354" }
+0x823C0118 = { name = "sub_823C0118" }
+0x823D23C8 = { name = "sub_823D23C8" }
+0x82425264 = { name = "sub_82425264" }
+0x824259B0 = { name = "sub_824259B0" }
+0x82425BBC = { name = "sub_82425BBC" }
+0x8245EC40 = { name = "sub_8245EC40" }
+0x8245EC50 = { name = "sub_8245EC50" }
+0x8245EC60 = { name = "sub_8245EC60" }
+0x8245EC70 = { name = "sub_8245EC70" }
+0x8245EC80 = { name = "sub_8245EC80" }
+0x8248E358 = { name = "sub_8248E358" }
+0x824921E8 = { name = "sub_824921E8" }
+0x82492290 = { name = "sub_82492290" }
+0x82493370 = { name = "sub_82493370" }
+0x824DF010 = { name = "sub_824DF010" }
+0x82544DD4 = { name = "sub_82544DD4" }
+0x82589078 = { name = "sub_82589078" }
+0x825B59E8 = { name = "sub_825B59E8" }
+0x825B5AB0 = { name = "sub_825B5AB0" }
+0x825B5AF8 = { name = "sub_825B5AF8" }
+0x825B5BD0 = { name = "sub_825B5BD0" }
+0x825B6298 = { name = "sub_825B6298" }
+0x825B62C0 = { name = "sub_825B62C0" }
+0x825B62E8 = { name = "sub_825B62E8" }
+0x825B6310 = { name = "sub_825B6310" }
+0x825B6338 = { name = "sub_825B6338" }
+0x825B6360 = { name = "sub_825B6360" }
+0x825B6388 = { name = "sub_825B6388" }
+0x825B64C8 = { name = "sub_825B64C8" }
+0x825B6E74 = { name = "sub_825B6E74" }
+0x825BDD78 = { name = "sub_825BDD78" }
+0x826D87D8 = { name = "sub_826D87D8" }
+0x826D87E8 = { name = "sub_826D87E8" }
+0x826D87F8 = { name = "sub_826D87F8" }
+0x826D8808 = { name = "sub_826D8808" }
+0x826D8818 = { name = "sub_826D8818" }
+0x826D8828 = { name = "sub_826D8828" }
+0x826D8838 = { name = "sub_826D8838" }
+0x826D8848 = { name = "sub_826D8848" }
+0x826D8858 = { name = "sub_826D8858" }
+0x826D8868 = { name = "sub_826D8868" }
+0x826D8878 = { name = "sub_826D8878" }
+0x826D8888 = { name = "sub_826D8888" }
+0x826D8898 = { name = "sub_826D8898" }
+0x826D88A8 = { name = "sub_826D88A8" }
+0x826D88B8 = { name = "sub_826D88B8" }
+0x826D88C8 = { name = "sub_826D88C8" }
+0x826D88D8 = { name = "sub_826D88D8" }
+0x826D88E8 = { name = "sub_826D88E8" }
+0x826D88F8 = { name = "sub_826D88F8" }
+0x826D8908 = { name = "sub_826D8908" }
+0x826D8918 = { name = "sub_826D8918" }
+0x826D8928 = { name = "sub_826D8928" }
+0x826D8938 = { name = "sub_826D8938" }
+0x826D8948 = { name = "sub_826D8948" }
+0x826D8958 = { name = "sub_826D8958" }
+0x826D8968 = { name = "sub_826D8968" }
+0x826D8978 = { name = "sub_826D8978" }
+0x826D8988 = { name = "sub_826D8988" }
+0x826D8998 = { name = "sub_826D8998" }
+0x826D89A8 = { name = "sub_826D89A8" }
+0x826D89B8 = { name = "sub_826D89B8" }
+0x826D89C8 = { name = "sub_826D89C8" }
+0x826D89D8 = { name = "sub_826D89D8" }
+0x826D89E8 = { name = "sub_826D89E8" }
+0x826D89F8 = { name = "sub_826D89F8" }
+0x826D8A08 = { name = "sub_826D8A08" }
+0x826DF420 = { name = "sub_826DF420" }
+0x826E37B0 = { name = "sub_826E37B0" }
+0x826E37F0 = { name = "sub_826E37F0" }
+0x826E48A8 = { name = "sub_826E48A8" }
+0x826E987C = { name = "sub_826E987C" }
+0x826E98BC = { name = "sub_826E98BC" }
+0x826E9944 = { name = "sub_826E9944" }
+0x826EFB24 = { name = "sub_826EFB24" }
+0x8272170C = { name = "sub_8272170C" }
+0x82728E54 = { name = "sub_82728E54" }
+0x827327F0 = { name = "sub_827327F0" }
+0x8273A178 = { name = "sub_8273A178" }  # ptr
+0x82763270 = { name = "sub_82763270" }  # ptr
+0x82774500 = { name = "sub_82774500" }  # ptr
+0x82774A08 = { name = "sub_82774A08" }
+0x8277C7D0 = { name = "sub_8277C7D0" }
+0x8278B4E0 = { name = "sub_8278B4E0" }  # ptr
+0x827941E0 = { name = "sub_827941E0" }  # ptr
+0x82794228 = { name = "sub_82794228" }  # ptr
+0x82798F38 = { name = "sub_82798F38" }  # ptr
+0x8279ACF8 = { name = "sub_8279ACF8" }  # ptr
+0x8279AD10 = { name = "sub_8279AD10" }  # ptr
+0x8279AD30 = { name = "sub_8279AD30" }  # ptr
+0x8279AD38 = { name = "sub_8279AD38" }  # ptr
+0x8279AD40 = { name = "sub_8279AD40" }  # ptr
+0x8279AD58 = { name = "sub_8279AD58" }  # ptr
+0x8279AD60 = { name = "sub_8279AD60" }  # ptr
+0x8279AD68 = { name = "sub_8279AD68" }  # ptr
+0x8279AD70 = { name = "sub_8279AD70" }  # ptr
+0x8279AD78 = { name = "sub_8279AD78" }  # ptr
+0x8279AD80 = { name = "sub_8279AD80" }  # ptr
+0x8281F608 = { name = "sub_8281F608" }  # ptr
+0x8281F7D8 = { name = "sub_8281F7D8" }  # ptr
+0x8281F800 = { name = "sub_8281F800" }  # ptr
+0x8281F828 = { name = "sub_8281F828" }  # ptr
+0x8281F850 = { name = "sub_8281F850" }  # ptr
+0x8281FC80 = { name = "sub_8281FC80" }  # ptr
+0x8281FCA0 = { name = "sub_8281FCA0" }
+0x8281FCB0 = { name = "sub_8281FCB0" }
+0x8281FCC0 = { name = "sub_8281FCC0" }
+0x8281FCD0 = { name = "sub_8281FCD0" }
+0x8281FCE0 = { name = "sub_8281FCE0" }
+0x8281FCF0 = { name = "sub_8281FCF0" }
+0x8281FD00 = { name = "sub_8281FD00" }
+0x8281FD10 = { name = "sub_8281FD10" }
+0x8281FD20 = { name = "sub_8281FD20" }
+0x8281FD30 = { name = "sub_8281FD30" }
+0x828475CC = { name = "sub_828475CC" }
+0x8289EA68 = { name = "sub_8289EA68" }
+0x8289EAA0 = { name = "sub_8289EAA0" }
+0x828A573C = { name = "sub_828A573C" }
+0x828AC948 = { name = "sub_828AC948" }
+0x828B7718 = { name = "sub_828B7718" }
+0x828D60CC = { name = "sub_828D60CC" }
+0x828E2090 = { name = "sub_828E2090" }
+0x828E4438 = { name = "sub_828E4438" }
+0x82961608 = { name = "sub_82961608" }  # ptr
+0x8299BB50 = { name = "sub_8299BB50" }  # ptr
+0x829AC380 = { name = "sub_829AC380" }
+0x829E1078 = { name = "sub_829E1078" }  # ptr
+0x829E10D8 = { name = "sub_829E10D8" }  # ptr
+0x829E1108 = { name = "sub_829E1108" }  # ptr
+0x829E1128 = { name = "sub_829E1128" }  # ptr
+0x829E1130 = { name = "sub_829E1130" }  # ptr
+0x829E1138 = { name = "sub_829E1138" }  # ptr
+0x829E1140 = { name = "sub_829E1140" }  # ptr
+0x829E1150 = { name = "sub_829E1150" }  # ptr
+0x829E1160 = { name = "sub_829E1160" }  # ptr
+0x829E1170 = { name = "sub_829E1170" }  # ptr
+0x829E1180 = { name = "sub_829E1180" }  # ptr
+0x829E1190 = { name = "sub_829E1190" }  # ptr
+0x829E11A0 = { name = "sub_829E11A0" }  # ptr
+0x829E11B0 = { name = "sub_829E11B0" }  # ptr
+0x829E11C0 = { name = "sub_829E11C0" }  # ptr
+0x829E1200 = { name = "sub_829E1200" }  # ptr
+0x829E1208 = { name = "sub_829E1208" }  # ptr
+0x829E1210 = { name = "sub_829E1210" }  # ptr
+0x829E1218 = { name = "sub_829E1218" }  # ptr
+0x829E1240 = { name = "sub_829E1240" }  # ptr
+0x829E1290 = { name = "sub_829E1290" }  # ptr
+0x829E12A8 = { name = "sub_829E12A8" }  # ptr
+0x829E12E0 = { name = "sub_829E12E0" }  # ptr
+0x829E1310 = { name = "sub_829E1310" }  # ptr
+0x829E1328 = { name = "sub_829E1328" }  # ptr
+0x829E1340 = { name = "sub_829E1340" }  # ptr
+0x829E1378 = { name = "sub_829E1378" }  # ptr
+0x829E1440 = { name = "sub_829E1440" }  # ptr
+0x82A0AE08 = { name = "sub_82A0AE08" }  # ptr
+0x82A0C380 = { name = "sub_82A0C380" }
+0x82A0C4FC = { name = "sub_82A0C4FC" }
+0x82A1E3D0 = { name = "sub_82A1E3D0" }
+0x82A3BB04 = { name = "sub_82A3BB04" }
+0x82A62FA0 = { name = "sub_82A62FA0" }  # ptr
+0x82A63968 = { name = "sub_82A63968" }  # ptr
+0x82A63970 = { name = "sub_82A63970" }  # ptr
+0x82A6398C = { name = "sub_82A6398C" }
+0x82A63FA0 = { name = "sub_82A63FA0" }  # ptr
+0x82A73284 = { name = "sub_82A73284" }
+0x82A82B78 = { name = "sub_82A82B78" }  # ptr
+0x82A848D8 = { name = "sub_82A848D8" }  # ptr
+0x82A848E8 = { name = "sub_82A848E8" }  # ptr
+0x82A848F0 = { name = "sub_82A848F0" }  # ptr
+0x82A88038 = { name = "sub_82A88038" }
+0x82A88818 = { name = "sub_82A88818" }  # ptr
+0x82A88830 = { name = "sub_82A88830" }  # ptr
+0x82A88848 = { name = "sub_82A88848" }  # ptr
+0x82A88860 = { name = "sub_82A88860" }  # ptr
+0x82A88878 = { name = "sub_82A88878" }  # ptr
+0x82AA85E0 = { name = "sub_82AA85E0" }  # ptr
+0x82AB5A70 = { name = "sub_82AB5A70" }  # ptr
+0x82AB61E0 = { name = "sub_82AB61E0" }  # ptr
+0x82AB955C = { name = "sub_82AB955C" }
+0x82AC3548 = { name = "sub_82AC3548" }  # ptr
+0x82AE0828 = { name = "sub_82AE0828" }  # ptr
+0x82AE91C8 = { name = "sub_82AE91C8" }  # ptr
+0x82AE9228 = { name = "sub_82AE9228" }  # ptr
+0x82AEE0A4 = { name = "sub_82AEE0A4" }
+0x82AEE0F8 = { name = "sub_82AEE0F8" }  # ptr
+0x82AEE2E8 = { name = "sub_82AEE2E8" }  # ptr
+0x82AF0650 = { name = "sub_82AF0650" }  # ptr
+0x82AF0670 = { name = "sub_82AF0670" }  # ptr
+0x82AF0788 = { name = "sub_82AF0788" }  # ptr
+0x82AF07B8 = { name = "sub_82AF07B8" }  # ptr
+0x82AF07E8 = { name = "sub_82AF07E8" }  # ptr
+0x82AF0818 = { name = "sub_82AF0818" }  # ptr
+0x82AF92C0 = { name = "sub_82AF92C0" }
+0x82B31550 = { name = "sub_82B31550" }
+0x82B31840 = { name = "sub_82B31840" }
+0x82B31F18 = { name = "sub_82B31F18" }  # ptr
+0x82B31F50 = { name = "sub_82B31F50" }  # ptr
+0x82B375FC = { name = "sub_82B375FC" }
+0x82B3F820 = { name = "sub_82B3F820" }
+0x82B72D30 = { name = "sub_82B72D30" }  # ptr
+0x82B72D38 = { name = "sub_82B72D38" }  # ptr
+0x82B72D40 = { name = "sub_82B72D40" }  # ptr
+0x82B73014 = { name = "sub_82B73014" }
+0x82BBE7F8 = { name = "sub_82BBE7F8" }
+0x82BBE81C = { name = "sub_82BBE81C" }
+0x82BBE824 = { name = "sub_82BBE824" }
+0x82BBE82C = { name = "sub_82BBE82C" }
+0x82BBE834 = { name = "sub_82BBE834" }
+0x82BBE83C = { name = "sub_82BBE83C" }

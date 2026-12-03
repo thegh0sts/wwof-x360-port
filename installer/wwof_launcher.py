@@ -1,0 +1,1774 @@
+"""
+Wanted: Weapons of Fate - PC launcher.
+
+Shows the installer if the game isn't installed yet; otherwise a settings screen and a Play button.
+On Play it writes the launcher's settings into wwof.toml (beside wwof.exe) and starts wwof.exe with the
+native renderer's environment settings. None of the game's files are changed.
+
+Settings are saved in %LOCALAPPDATA%\\WantedWeaponsOfFatePC\\settings.json.
+Adapted from the 007: Quantum of Solace port's launcher (thegh0sts/007-QOS-X360-PORT, 0.2.7), cut to one
+program, itself from the Eat Lead and The Bourne Conspiracy ports' launchers.
+"""
+
+import json
+import mmap
+import os
+import re
+import subprocess
+import threading
+import time
+import urllib.request
+import webbrowser
+import zipfile
+from pathlib import Path
+
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+from tkinter import font as tkfont
+
+import launcher_text
+import xex_achievements
+from launcher_text import tr, tr_label
+from wwof_installer import (ACCENT, ACCENT_HOVER, APP_NAME, BG, IS_WINDOWS, SlimScrollbar, clean_env, data_home, desktop_dir, dropdown, DIM,
+                           exe_name, FG, LAUNCHER_HOME, ON_ACCENT, open_path, plugin_glob, TITLE_FONT, TITLE_TEXT,
+                           InstallView, install_info_path, make_root, start_game)
+
+VERSION = "0.1.0"
+# The last launcher version that changed the game itself: installs built before it are asked to rebuild.
+GAME_VERSION = "0.1.0"
+RELEASES_API = "https://api.github.com/repos/thegh0sts/WWOF-X360-PORT/releases/latest"
+RELEASES_URL = "https://github.com/thegh0sts/WWOF-X360-PORT/releases/latest"
+# The release file "Download and update" fetches: the Windows launcher, or the Linux one (the GitHub workflow's
+# WantedWeaponsOfFate-linux-x86_64, one program like the .exe).
+UPDATE_ASSET = "WantedWeaponsOfFate.exe" if IS_WINDOWS else "WantedWeaponsOfFate-linux-x86_64"
+SETTINGS_PATH = LAUNCHER_HOME / "settings.json"
+PANEL = "#1a1b1e"
+
+TABS = ("Game files", "Display", "Graphics", "Audio", "Controls", "Saves", "Achievements", "Credits")
+# The Credits tab: (name, what it gave the port, website or None). Names aren't translated; the texts are.
+CREDITS = [
+    ("ReXGlue SDK", "The recompiler and runtime that turn the Xbox 360 game into a PC program, built from the Xenia "
+                    "emulator.", "https://github.com/rexglue/rexglue-sdk"),
+    ("Skullburglar", "The native Vulkan renderer and SDK performance patches. BSD 3-Clause licence.",
+     "https://github.com/nlwstein/skullburglar"),
+    ("Xenia", "The Xbox 360 emulator the SDK's runtime comes from.", "https://xenia.jp"),
+    ("AMD FidelityFX", "FSR 1 upscaling and CAS sharpening.", "https://gpuopen.com"),
+    ("Launcher", "Adapted from this author's 007: Quantum of Solace, Eat Lead and The Bourne Conspiracy ports.", None),
+]
+# The game's language: the disc has one set of files (bundles\\), so the launcher doesn't offer a choice; the id is
+# what the achievement names are read in.
+LANGUAGES = {"English": 1}
+
+RESOLUTIONS = ["Original (720p)", "1080p", "1440p", "4K"]
+RES_FLAG = {"1080p": "1080p", "1440p": "1440p", "4K": "4k"}
+RES_SIZE = {"Original (720p)": (1280, 720), "1080p": (1920, 1080), "1440p": (2560, 1440), "4K": (3840, 2160)}
+# Render resolution: the size the native renderer draws at (BOTS_GFX_RENDER_SCALE); the game itself draws 1280x720
+# (its lighting at 1120x640, dieselx.cfg). Not tested in this game yet: deferred lighting reads exact pixel positions
+# (SDK patch 0012 scales them), so the original stays the default.
+SCALES = ["1280×720 (original)", "1920×1080", "2560×1440", "3840×2160 (demanding)"]
+SCALE_FACTOR = {SCALES[0]: 1, SCALES[1]: 1.5, SCALES[2]: 2, SCALES[3]: 3}
+# SMAA 1x (native 0121, BOTS_GFX_SMAA): smoother edges than no AA without FXAA's blur (A/B 29 Nov).
+AA = ["Off", "SMAA", "FXAA"]  # "FXAA (strong)" dropped in 0.2.5 (saved choice becomes FXAA)
+# How the picture is scaled to the window (the runtime presenter's --present_effect, Vulkan and D3D12 alike): AMD
+# FidelityFX FSR 1 (EASU upscaling + RCAS sharpening) or CAS (sharpening). Spatial only: FSR 2/3 need motion vectors,
+# which the native renderer doesn't make.
+UPSCALING = ["Bilinear (original)", "AMD FSR 1", "AMD CAS (sharpen only)"]
+UPSCALING_EFFECT = {UPSCALING[1]: "fsr", UPSCALING[2]: "cas"}
+FXAA_MODE = {"FXAA": "1"}
+TEXTURE_FILTERING = ["Game's own", "Anisotropic 4x", "Anisotropic 8x", "Anisotropic 16x"]
+ANISOTROPY = {TEXTURE_FILTERING[1]: 4, TEXTURE_FILTERING[2]: 8, TEXTURE_FILTERING[3]: 16}
+# Frame rate (src/frame_rate.cpp: --vsync_interval, the game's own dieselx.cfg value overridden): the refreshes the
+# game waits for per frame. 60 is the console's; uncapped (0) ran without problems in a first test (3 Dec 2026);
+# 30 is there for slow PCs.
+FPS = ["60 (original)", "Uncapped", "30"]
+FPS_INTERVAL = {FPS[0]: 1, FPS[1]: 0, FPS[2]: 2}
+FPS_COUNTER = ["Off", "FPS", "Detailed (frame times, GPU, CPU, memory)"]
+# Controls: controller only for now (keyboard and mouse need this game's own binds and mouse look, not written yet).
+# Render threads (Graphics tab): 1 = the renderer alone (original), 2 = plus the draw-recording thread (native patch
+# 0093, BOTS_GFX_RECORD_THREAD), 3 = plus the texture worker (native patch 0099, BOTS_GFX_WORKER), 4 = plus the upload
+# worker (native patch 0103, BOTS_GFX_UPLOAD_WORKER). Each includes the ones before it. Auto (default, user 27 Nov)
+# picks by the PC's logical processors: the game itself keeps several busy too.
+RENDER_THREADS = ["Auto", "1 (original)", "2", "3", "4"]
+# Audio buffer: how many of the game's audio frames (256 samples, 5.3 ms) the runtime queues ahead of the sound
+# device (audio_maxqframes, 4-64; the runtime's default 8). More rides out CPU hitches that otherwise run the queue
+# dry (crackling, gaps: "SDLCallback: no frames queued" in the log), at the cost of a little delay. (From Bourne.)
+AUDIO_BUFFER = ["Normal", "Large", "Largest"]
+AUDIO_FRAMES = {"Normal": 8, "Large": 16, "Largest": 32}
+
+
+def auto_render_threads():
+    n = os.cpu_count() or 4
+    return 4 if n >= 12 else 3 if n >= 8 else 2 if n >= 4 else 1
+
+
+def render_thread_count(value):
+    if value == "Auto" or value not in RENDER_THREADS:
+        return auto_render_threads()
+    return 1 if value == RENDER_THREADS[1] else int(value)
+DEFAULTS = {
+    "fullscreen": True,
+    "resolution": "1080p",
+    # The original picture by default: render scales, AA and forced anisotropy aren't tested in this game yet.
+    "render_scale": SCALES[0],
+    "aa": "Off",
+    "upscaling": UPSCALING[0],
+    "texture_filtering": "Game's own",
+    # Draw recording, texture and upload workers (native 0093, 0099, 0103), as many as the PC has room for.
+    "render_threads": "Auto",
+    "audio_buffer": "Normal",
+    # The native renderer's own brightness curve (wwof_app.h --brightness), on top of the game's slider: 100 = as
+    # the game draws it.
+    "brightness": 100,
+    "fps": FPS[0],
+    "vsync": True,
+    "fps_counter": "Off",
+    "hide_achievements": False,
+    "language": "English",
+    "deadzone": 0,
+    "vibration": True,
+    "close_on_play": True,
+    # Renderer status lines every 10 s instead of every minute (BOTS_GFX_STATS_FRAMES, native 0122).
+    "detailed_logs": False,
+    # The launcher's own language (launcher_text.py): "same" as the game's, or en / de / fr / es / it.
+    "launcher_language": "same",
+}
+
+
+# --------------------------------------------------------------------------
+# Settings and the install
+# --------------------------------------------------------------------------
+
+def version_key(tag):
+    """'v0.1.0-1' -> (0, 1, 0, 1): numbers to compare; anything else in the tag counts as 0."""
+    tag = tag.strip().lstrip("vV")
+    main, _, build = tag.partition("-")
+    nums = []
+    for part in main.split("."):
+        digits = "".join(c for c in part if c.isdigit())
+        nums.append(int(digits) if digits else 0)
+    nums += [0] * (3 - len(nums))
+    digits = "".join(c for c in build if c.isdigit())
+    return tuple(nums[:3]) + (int(digits) if digits else 0,)
+
+
+def latest_release(timeout=5):
+    """(tag, page URL, WantedWeaponsOfFate.exe download URL or None) of the newest GitHub release, or None."""
+    req = urllib.request.Request(RELEASES_API, headers={"Accept": "application/vnd.github+json",
+                                                        "User-Agent": f"WantedWeaponsOfFatePC-launcher/{VERSION}"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        exe = next((a.get("browser_download_url") for a in data.get("assets", [])
+                    if a.get("name", "").lower() == UPDATE_ASSET.lower()), None)
+        return data["tag_name"], data.get("html_url") or RELEASES_URL, exe
+    except Exception:  # offline, rate-limited, no release yet: no update notice, nothing else
+        return None
+
+
+def download_file(url, dest, progress, timeout=30):
+    """Downloads url to dest (via a .part file), calling progress(fraction or None)."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(dest.name + ".part")
+    req = urllib.request.Request(url, headers={"User-Agent": f"WantedWeaponsOfFatePC-launcher/{VERSION}"})
+    with urllib.request.urlopen(req, timeout=timeout) as r, open(part, "wb") as f:
+        total = int(r.headers.get("Content-Length") or 0)
+        done = 0
+        while True:
+            chunk = r.read(1 << 16)
+            if not chunk:
+                break
+            f.write(chunk)
+            done += len(chunk)
+            progress(done / total if total else None)
+    part.replace(dest)
+
+
+def load_settings():
+    s = dict(DEFAULTS)
+    try:
+        s.update(json.loads(SETTINGS_PATH.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        pass
+    for key, values in (("resolution", RESOLUTIONS), ("render_scale", SCALES), ("aa", AA), ("upscaling", UPSCALING),
+                        ("texture_filtering", TEXTURE_FILTERING), ("fps", FPS), ("fps_counter", FPS_COUNTER),
+                        ("render_threads", RENDER_THREADS), ("language", list(LANGUAGES)),
+                        ("audio_buffer", AUDIO_BUFFER)):
+        if s.get(key) not in values:
+            s[key] = DEFAULTS[key]
+    for key, lo, hi in (("brightness", 50, 200), ("deadzone", 0, 40)):
+        try:
+            s[key] = min(hi, max(lo, int(s[key])))
+        except (TypeError, ValueError):
+            s[key] = DEFAULTS[key]
+    return s
+
+
+def save_settings(s):
+    LAUNCHER_HOME.mkdir(parents=True, exist_ok=True)
+    SETTINGS_PATH.write_text(json.dumps(s, indent=2), encoding="utf-8")
+
+
+def load_install():
+    try:
+        info = json.loads(install_info_path().read_text(encoding="utf-8"))
+        if Path(info["exe"]).is_file() and (Path(info["game"]) / "default.xex").is_file():
+            return info
+    except (OSError, ValueError, KeyError):
+        pass
+    return None
+
+
+def save_install(exe, game, root=None):
+    """Remembers the install, and that this launcher's version built it ("version")."""
+    LAUNCHER_HOME.mkdir(parents=True, exist_ok=True)
+    info = {"exe": str(exe), "game": str(game), "root": str(root or Path(exe).parent), "version": VERSION}
+    install_info_path().write_text(json.dumps(info, indent=2), encoding="utf-8")
+    return info
+
+
+def built_version(info):
+    return (info or {}).get("version") or "0.0.0"
+
+
+# --------------------------------------------------------------------------
+# The game's user data: saves, achievements, logs
+# --------------------------------------------------------------------------
+
+def documents_dir():
+    """Where ReXGlue keeps a game's user data folder: Windows' Documents (FOLDERID_Documents), Linux's
+    XDG_DATA_HOME / ~/.local/share (rex::filesystem::GetUserFolder). None if it can't be found."""
+    if not IS_WINDOWS:
+        return data_home()
+    import ctypes
+    from ctypes import wintypes
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("d1", wintypes.DWORD), ("d2", wintypes.WORD), ("d3", wintypes.WORD), ("d4", ctypes.c_ubyte * 8)]
+
+    docs = GUID(0xFDD39AD0, 0x238F, 0x46AF, (ctypes.c_ubyte * 8)(0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7))
+    out = ctypes.c_wchar_p()
+    try:
+        if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(docs), 0, None, ctypes.byref(out)) != 0:
+            return None
+        return Path(out.value)
+    except (OSError, AttributeError):
+        return None
+    finally:
+        if out:
+            ctypes.windll.ole32.CoTaskMemFree(out)
+
+
+def logs_dir(info) -> Path:
+    return Path(info.get("root") or Path(info["exe"]).parent)
+
+
+def user_data_dir(info) -> Path:
+    """Where the game keeps its saves and achievements: a user_data_root set in wwof.toml, else the
+    runtime's default, Documents\\wwof (Linux: ~/.local/share/wwof)."""
+    exe = Path(info["exe"])
+    try:
+        m = re.search(r'^\s*user_data_root\s*=\s*["\']([^"\']+)["\']', (exe.parent / "wwof.toml").read_text(
+            encoding="utf-8", errors="replace"), re.M)
+        if m:
+            return Path(m.group(1))
+    except OSError:
+        pass
+    docs = documents_dir() or Path.home() / "Documents"
+    return docs / "wwof"
+
+
+def backup_saves(info) -> Path:
+    """Zips the game's user data, leaving out caches and older backups, to <user data>\\backups."""
+    root = user_data_dir(info)
+    if not root.is_dir():
+        raise OSError(f"{root} doesn't exist yet: start the game once first")
+    out = root / "backups" / time.strftime("saves-%Y%m%d-%H%M%S.zip")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for path in root.rglob("*"):
+            rel = path.relative_to(root)
+            if rel.parts and rel.parts[0] in ("cache", "backups"):
+                continue
+            if path.is_file():
+                z.write(path, rel)
+    return out
+
+
+def save_display_name(header: Path):
+    """A save's name: XCONTENT_DATA's display name (UTF-16BE, at offset 8) in the runtime's <name>.header."""
+    try:
+        data = header.read_bytes()[8:8 + 256]
+        name = data.decode("utf-16-be", errors="ignore").split("\0", 1)[0].strip()
+        return name or None
+    except OSError:
+        return None
+
+
+def list_saves(root: Path):
+    """The game's saved games: <user data>\\<profile>\\<title id>\\00000001\\<file name>\\, newest first."""
+    saves = []
+    if not root.is_dir():
+        return saves
+    for folder in root.glob("*/*/00000001/*"):
+        if not folder.is_dir():
+            continue
+        files = [f for f in folder.rglob("*") if f.is_file()]
+        modified = max([f.stat().st_mtime for f in files] or [folder.stat().st_mtime])
+        header = folder.parent.parent / "Headers" / "00000001" / (folder.name + ".header")
+        saves.append({"path": folder, "name": save_display_name(header) or folder.name, "modified": modified,
+                      "size": sum(f.stat().st_size for f in files)})
+    return sorted(saves, key=lambda s: s["modified"], reverse=True)
+
+
+def load_achievements(info, language=1):
+    """The game's achievements (src/achievement_list.cpp writes the list on every start, xex_achievements.py on
+    the launcher's first opening) with their unlock times, or None before either."""
+    folder = user_data_dir(info) / "achievements"
+    lists = sorted(folder.glob("*-list.json")) if folder.is_dir() else []
+    if not lists:
+        return None
+    data = json.loads(lists[0].read_text(encoding="utf-8"))
+    unlocked = {}
+    try:
+        text = (folder / f"{data.get('title_id', '')}.toml").read_text(encoding="utf-8", errors="replace")
+        for m in re.finditer(r"\[unlocked\.(\d+)\]\s*filetime\s*=\s*(\d+)", text):
+            unlocked[int(m.group(1))] = int(m.group(2))
+    except OSError:
+        pass
+    for a in data.get("achievements", []):
+        ft = unlocked.get(int(a["id"]))
+        a["unlocked"] = None if ft is None else time.localtime(max(0, (ft - 116444736000000000) // 10_000_000))
+        a["icon_path"] = folder / a["icon"] if a.get("icon") else None
+        for key, plural in (("name", "names"), ("description", "descriptions"),
+                            ("locked_description", "locked_descriptions")):
+            texts = a.get(plural) or {}
+            a[key] = texts.get(str(language)) or texts.get("1") or a.get(key, "")
+    return data["achievements"]
+
+
+def rotate_game_log(log: Path):
+    """Start each game session with a fresh log: the runtime appends to its log file, so it grew with every session.
+    The last session's is kept as game.previous.log. (From Bourne 0.3.8.)"""
+    try:
+        if log.is_file():
+            os.replace(log, log.with_name(log.stem + ".previous.log"))
+    except OSError:
+        pass  # in use or read-only: the game appends to it as before
+
+
+def save_crash_report(info) -> Path:
+    """Zip the game logs (this session's and the last), the newest crash files, the game's settings file (wwof.toml)
+    and the launcher settings onto the desktop."""
+    root = logs_dir(info)
+    exe_logs = Path(info["exe"]).parent / "logs"
+    logs = [root / f"game{suffix}" for suffix in (".log", ".previous.log")]
+    files = [p for p in logs + game_tomls(info) + [root / "install.log", SETTINGS_PATH, install_info_path()]
+             if p.is_file()]
+    crash = sorted(exe_logs.glob("crash-*.*"), key=lambda p: p.stat().st_mtime, reverse=True) if exe_logs.is_dir() else []
+    if crash:
+        stem = crash[0].stem  # crash-<pid>: the newest crash's .txt and .dmp
+        files += [p for p in crash if p.stem == stem]
+    desktop = desktop_dir()
+    if not desktop.is_dir():
+        desktop = Path.home()
+    out = desktop / f"WantedWeaponsOfFate-report-{time.strftime('%Y%m%d-%H%M%S')}.zip"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in files:
+            z.write(p, p.name)
+    return out
+
+
+# --------------------------------------------------------------------------
+# Starting the game
+# --------------------------------------------------------------------------
+
+def window_size(s, screen):
+    """Window size for windowed mode: the output size, shrunk (keeping its shape) to fit 85% of the screen."""
+    w, h = RES_SIZE.get(s["resolution"], (1280, 720))
+    if screen:
+        sw, sh = int(screen[0] * 0.85), int(screen[1] * 0.85)
+        k = min(1.0, sw / w, sh / h)
+        if k < 1.0:
+            w, h = int(w * k) // 2 * 2, int(h * k) // 2 * 2
+    return w, h
+
+
+def game_args(s, screen=None):
+    """The command-line flags the launcher passes: the renderer only. Every other setting the launcher owns goes into
+    wwof.toml instead (game_cvars, sync_game_toml): the command line outranks the toml in the runtime, so a hand edit
+    of the toml would look ignored (from 007 0.2.5 / Bourne 0.3.8)."""
+    return ["--gpu_plugin", "native"]
+
+
+def game_cvars(s, screen=None) -> dict:
+    """The runtime settings (cvars) the launcher owns, with explicit values, defaults included, so a setting turned
+    back to its default here also replaces an older value in the toml. Each is a setting this build has: the SDK's
+    (display, input, audio), the app's (wwof_app.h: FPS counter, pop-ups, brightness) or the game hooks'
+    (src/frame_rate.cpp: vsync_interval)."""
+    c = {}
+    # Always explicit: the runtime's own default is fullscreen. --resolution (a preset) also sizes the window, so
+    # it's used full screen only; windowed, the game's output size and the window size are set separately.
+    c["fullscreen"] = bool(s["fullscreen"])
+    c["resolution"] = RES_FLAG[s["resolution"]] if s["fullscreen"] and s["resolution"] in RES_FLAG else ""
+    if not s["fullscreen"] and s["resolution"] in RES_FLAG:
+        c["video_mode_width"], c["video_mode_height"] = RES_SIZE[s["resolution"]]
+    else:
+        c["video_mode_width"], c["video_mode_height"] = 1280, 720  # the runtime's defaults
+    c["window_width"], c["window_height"] = (0, 0) if s["fullscreen"] else window_size(s, screen)
+    # Frame rate (src/frame_rate.cpp) and the runtime's V-sync (the presenter waiting for the screen's refresh).
+    c["vsync_interval"] = FPS_INTERVAL.get(s.get("fps"), 1)
+    c["vsync"] = bool(s.get("vsync", True))
+    counter = s.get("fps_counter", "Off")
+    c["show_fps"] = counter != "Off"
+    c["show_fps_detail"] = counter.startswith("Detailed")
+    c["achievement_popups"] = not s.get("hide_achievements")
+    c["brightness"] = int(s.get("brightness", 100)) / 100  # the native renderer's last pass
+    # FSR / CAS need FidelityFX, which only the Windows SDK has (tools/build_sdk.sh leaves it out on Linux).
+    c["present_effect"] = UPSCALING_EFFECT.get(s.get("upscaling"), "bilinear") if IS_WINDOWS else "bilinear"
+    c["audio_maxqframes"] = AUDIO_FRAMES.get(s.get("audio_buffer"), 8)
+    # Controls: an extra dead zone on both sticks (the SDK's, as a fraction; 0 leaves the game's own) and rumble.
+    deadzone = int(s.get("deadzone", 0)) / 100
+    c["left_stick_deadzone_percentage"] = deadzone
+    c["right_stick_deadzone_percentage"] = deadzone
+    c["vibration"] = bool(s.get("vibration", True))
+    return c
+
+
+def toml_literal(value) -> str:
+    """A value as the runtime's toml writes it: true/false, whole numbers, decimals with a point, quoted strings."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        text = f"{value:.6g}"
+        return text if any(ch in text for ch in ".en") else text + ".0"
+    return json.dumps(str(value))
+
+
+_TOML_LINE = re.compile(r'^\s*([A-Za-z0-9_]+)\s*=\s*(.*?)\s*$')
+
+
+def _toml_value(text: str):
+    """The value of a top-level `name = value` line (what the runtime's settings save writes), or None."""
+    text = text.strip()
+    if text.startswith('"'):
+        try:
+            return json.JSONDecoder().raw_decode(text)[0]
+        except ValueError:
+            return None
+    if text.startswith("'"):
+        end = text.find("'", 1)
+        return text[1:end] if end > 0 else None
+    text = text.split("#", 1)[0].strip()
+    if text in ("true", "false"):
+        return text == "true"
+    try:
+        return int(text)
+    except ValueError:
+        pass
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+# A TOML basic string's escapes, matched in order: group 1 is a backslash starting none of them (\T in D:\The_...).
+_TOML_ESCAPE = re.compile(r'\\(?:[btnfr"\\]|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8})|(\\)')
+
+
+def repair_toml_line(line: str):
+    """A `name = "..."` line with invalid escapes, rewritten with the string escaped, or None if the line is fine.
+    Up to 0.2.5 the game's debug menu saved Windows paths unescaped (log_file = "D:\\Games\\...", SDK patch 0036
+    fixes that), so the whole wwof.toml failed to parse and the game ignored every setting in it (found
+    in the Bourne port: its GitHub issue 24)."""
+    line_match = _TOML_LINE.match(line)
+    if not line_match or line.lstrip().startswith("#"):
+        return None
+    text = line_match.group(2)
+    if len(text) < 2 or not text.startswith('"') or text.startswith('"""'):
+        return None
+    end = text.rfind('"')
+    if end <= 0 or not any(m.group(1) for m in _TOML_ESCAPE.finditer(text[1:end])):
+        return None
+    return f"{line_match.group(1)} = {toml_literal(text[1:end])}" + (" " + text[end + 1:].strip() if text[end + 1:].strip() else "")
+
+
+# The release wwof.exe was built as: src/version_log.cpp keeps "WWOF_EXE_VERSION=<release>" in the exe.
+# Used to warn when wwof.exe isn't the build this install made (from Bourne 0.3.10, GitHub issue 24 there: an old
+# tbc.exe copied from another install into the folder the new launcher started).
+EXE_VERSION_MARKER = b"WWOF_EXE_VERSION="
+FIRST_MARKED_VERSION = "0.1.0"
+
+
+def exe_version(exe: Path):
+    """The release in wwof.exe's version marker, or None (no marker: built before 0.1.0, or unreadable)."""
+    try:
+        with open(exe, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+            at = m.find(EXE_VERSION_MARKER)
+            if at < 0:
+                return None
+            start = at + len(EXE_VERSION_MARKER)
+            end = m.find(b"\0", start, start + 32)
+            text = m[start:end if end > 0 else start + 32].decode("ascii", "replace")
+            return text if text and all(c.isalnum() or c in ".-" for c in text) else None
+    except (OSError, ValueError):
+        return None
+
+
+def exe_mismatch(info):
+    """(found, expected) when wwof.exe isn't the build this install recorded: its marker names another release, or it
+    has none though the install was built with a launcher whose builds have one. None when it matches or can't be
+    told."""
+    expected = built_version(info)
+    exe = Path((info or {}).get("exe", ""))
+    if not exe.is_file():
+        return None
+    found = exe_version(exe)
+    if found is None:  # no marker: only a mismatch if this install's build should have one
+        return (None, expected) if version_key(expected) >= version_key(FIRST_MARKED_VERSION) else None
+    return None if version_key(found)[:3] == version_key(expected)[:3] else (found, expected)
+
+
+# Which runtime settings (wwof.toml) each launcher setting sets: a launcher setting touched since the last Play
+# (TOUCHED) has its runtime settings written at Play, even if it was set back to the same value (clicking a setting is
+# the way to make the game use it again after the debug menu changed it), and a runtime setting kept from the toml is
+# shown under the launcher setting it belongs to. (From Bourne 0.3.10.)
+_DISPLAY_CVARS = ("fullscreen", "resolution", "video_mode_width", "video_mode_height", "window_width", "window_height")
+LAUNCHER_CVARS = {
+    "fullscreen": _DISPLAY_CVARS,
+    "resolution": _DISPLAY_CVARS,
+    "fps": ("vsync_interval",),
+    "vsync": ("vsync",),
+    "fps_counter": ("show_fps", "show_fps_detail"),
+    "hide_achievements": ("achievement_popups",),
+    "brightness": ("brightness",),
+    "upscaling": ("present_effect",),
+    "audio_buffer": ("audio_maxqframes",),
+    "deadzone": ("left_stick_deadzone_percentage", "right_stick_deadzone_percentage"),
+    "vibration": ("vibration",),
+}
+# Launcher settings touched since the last Play (module level: kept when the window is drawn again in another
+# language), and whether "Use the launcher's settings" asked for all of them to be written at the next Play.
+TOUCHED = set()
+FORCE_ALL = {"on": False}
+
+
+def touched_cvars(keys) -> set:
+    return {name for key in keys for name in LAUNCHER_CVARS.get(key, ())}
+
+
+# Runtime settings set together by one launcher setting: a change to any of them counts as a change to all (so
+# switching the FPS counter from Detailed to FPS also writes show_fps, which a debug-menu save may have left out).
+CVAR_GROUPS = [
+    ("show_fps", "show_fps_detail"),
+    ("left_stick_deadzone_percentage", "right_stick_deadzone_percentage"),
+    _DISPLAY_CVARS,
+]
+
+
+def sync_game_toml(path: Path, wanted: dict, state: dict, force=(), write=True):
+    """Put the launcher's settings into the game's toml (wwof.toml beside wwof.exe), which the runtime reads at start and its debug menu saves to. The most recent change wins:
+    - a setting changed in the toml since the last sync (by hand, or from the debug menu) is kept, and stays kept at
+      later syncs, until the launcher's own setting for it is changed;
+    - a setting changed in the launcher since the last sync is written, with the others in its CVAR_GROUPS group,
+      and so are the settings in `force` (touched in the launcher, or all with "Use the launcher's settings");
+    - a setting missing from the file is written if the launcher's setting changed since the last sync, or the
+      file is new; otherwise it was removed from the file since the last sync, and stays out (the debug menu's
+      save leaves out settings at their defaults, so a setting changed back to its default there is missing:
+      re-adding it would undo that change).
+    Everything else in the file is kept as it is. (From Bourne 0.3.8 and 0.3.10.)
+
+    `state` (settings key "toml_written", one entry per toml) is the last sync's {"launcher": what the launcher
+    wanted, "file": what the file then held}, as toml literals (a setting left out of the file has no "file" entry).
+    Returns (new state, kept, defaulted): `kept` names the settings whose value in the toml isn't the launcher's,
+    `defaulted` the ones left out of it (the game's default; mostly settings at their default anyway, as the debug
+    menu leaves out every one: the launcher shows only how many). With write=False the file isn't changed (what Play
+    would do, for the settings tabs' notes)."""
+    last_launcher, last_file = (state or {}).get("launcher", {}), (state or {}).get("file", {})
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        existed = True
+    except FileNotFoundError:
+        lines, existed = [], False
+    table = next((i for i, line in enumerate(lines) if line.lstrip().startswith("[")), len(lines))
+    for i in range(len(lines)):  # tables too: one bad line anywhere fails the whole file
+        fixed = repair_toml_line(lines[i])
+        if fixed is not None:
+            lines[i] = fixed
+    found = {}
+    for i in range(table):
+        m = _TOML_LINE.match(lines[i])
+        if m and not lines[i].lstrip().startswith("#"):
+            found[m.group(1)] = (i, _toml_value(m.group(2)))
+    new_launcher, new_file, kept, added, defaulted = {}, {}, [], [], []
+    changed = {name for name, value in wanted.items()
+               if name not in last_launcher or toml_literal(value) != last_launcher[name]} | set(force)
+    for group in CVAR_GROUPS:
+        if changed & set(group):
+            changed |= set(group)
+    for name, value in wanted.items():
+        want = toml_literal(value)
+        new_launcher[name] = want
+        launcher_changed = name in changed
+        if name not in found and existed and not launcher_changed:
+            defaulted.append(name)  # removed from the toml since the last sync (at its default in the debug menu)
+            continue
+        if name not in found or found[name][1] is None:
+            if name in found:
+                lines[found[name][0]] = f"{name} = {want}"
+            else:
+                added.append(f"{name} = {want}")
+            new_file[name] = want
+            continue
+        index, current = found[name]
+        have = toml_literal(current)
+        if launcher_changed or have == want:
+            if have != want:
+                lines[index] = f"{name} = {want}"
+            new_file[name] = want
+        else:
+            new_file[name] = have  # changed in the toml (now or before), not in the launcher since: keep it
+            kept.append(name)
+    if added:
+        head = lines[:table]
+        if not head:
+            head = ["# Runtime settings. The launcher writes its own settings here; a setting changed here (or from",
+                    "# the game's debug menu) is kept until it's changed again in the launcher."]
+        lines = head + added + lines[table:]
+    if write:
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return {"launcher": new_launcher, "file": new_file}, kept, defaulted
+
+
+def game_tomls(info):
+    """The runtime settings file the launcher writes: wwof.toml beside wwof.exe."""
+    return [Path(info["exe"]).parent / "wwof.toml"]
+
+
+def game_env(s):
+    """The native renderer's settings, read from the environment: render resolution, FXAA, texture filtering.
+    (wwof.exe sets BOTS_GFX_NESTED_DRAWS itself, src/wwof_app.h; it's here too.)"""
+    env = {"BOTS_GFX_NESTED_DRAWS": "1"}
+    k = SCALE_FACTOR.get(s.get("render_scale"), 1)
+    env["BOTS_GFX_RENDER_SCALE"] = f"{k:g}"
+    if s.get("aa") in FXAA_MODE:
+        env["BOTS_GFX_FXAA"] = FXAA_MODE[s["aa"]]
+    env["BOTS_GFX_SMAA"] = "1" if s.get("aa") == "SMAA" else "0"
+    # The renderer's status lines (native-plugin/patches/0122): every 600 frames (10 s at 60 FPS) with Detailed logs,
+    # else every 3600 (a minute). They were most of a long session's log.
+    env["BOTS_GFX_STATS_FRAMES"] = "600" if s.get("detailed_logs") else "3600"
+    aniso = ANISOTROPY.get(s.get("texture_filtering"), 0)
+    if aniso:
+        env["BOTS_GFX_FORCE_ANISO"] = str(aniso)
+    threads = render_thread_count(s.get("render_threads"))
+    env["BOTS_GFX_RECORD_THREAD"] = "1" if threads >= 2 else "0"
+    env["BOTS_GFX_WORKER"] = "1" if threads >= 3 else "0"
+    env["BOTS_GFX_UPLOAD_WORKER"] = "1" if threads >= 4 else "0"
+    return env
+
+
+def shader_cache_dir(info) -> Path:
+    """The native renderer's pipeline cache (built at the first start from the game's files, native patch 0027)."""
+    return user_data_dir(info) / "cache" / "native"
+
+
+# --------------------------------------------------------------------------
+# UI
+# --------------------------------------------------------------------------
+
+def link_button(parent, text, cmd):
+    """A small brass button: the launcher's secondary actions (Open logs, ...)."""
+    return tk.Button(parent, text=text, command=cmd, font=("Segoe UI", 9), fg=ON_ACCENT, bg=ACCENT,
+                     activebackground=ACCENT_HOVER, activeforeground=ON_ACCENT, bd=0, padx=10, pady=3, cursor="hand2")
+
+
+class RoundedTab(tk.Canvas):
+    """A tab in the list on the left: its name on a shape with the top and bottom left corners rounded and the right
+    side square, so the open tab joins the page beside it (user, 28 Nov). Drawn on a canvas (a tk.Button can't round
+    its corners); redrawn when its width changes or it's opened or closed."""
+
+    RADIUS = 8
+
+    def __init__(self, parent, text, command, font=("Segoe UI", 11, "bold"), padx=16, pady=9):
+        self.font = tkfont.Font(parent, font=font)
+        height = self.font.metrics("linespace") + 2 * pady
+        super().__init__(parent, height=height, bg=BG, highlightthickness=0, bd=0, cursor="hand2")
+        self.text, self.padx, self.command = text, padx, command
+        self.on, self.hover = False, False
+        self.bind("<Configure>", lambda _e: self.draw())
+        self.bind("<Enter>", lambda _e: self._set_hover(True))
+        self.bind("<Leave>", lambda _e: self._set_hover(False))
+        self.bind("<Button-1>", lambda _e: self.command())
+
+    def _set_hover(self, hover):
+        self.hover = hover
+        self.draw()
+
+    def set_open(self, on):
+        self.on = on
+        self.draw()
+
+    def draw(self):
+        self.delete("all")
+        w, h, r = self.winfo_width(), int(self["height"]), self.RADIUS
+        if w <= 1:
+            return
+        fill = PANEL if self.on else BG
+        if fill != BG:
+            d = 2 * r
+            self.create_oval(0, 0, d, d, fill=fill, outline=fill)
+            self.create_oval(0, h - d - 1, d, h - 1, fill=fill, outline=fill)
+            self.create_rectangle(0, r, r, h - r - 1, fill=fill, outline=fill)
+            self.create_rectangle(r, 0, w, h, fill=fill, outline=fill)
+        colour = ACCENT_HOVER if self.on else (FG if self.hover else DIM)
+        self.create_text(self.padx, h // 2, text=self.text, anchor="w", font=self.font, fill=colour)
+
+
+def two_columns(box):
+    """A settings page's grid: names and notes in the left two thirds, the controls in the right third, left-aligned
+    so they line up (user, 27 Nov)."""
+    box.columnconfigure(0, weight=2, uniform="settings")
+    box.columnconfigure(1, weight=1, uniform="settings")
+
+
+def wrapping(label):
+    """Wrap the label's text at whatever width its grid cell gives it (the left column), so long lines go on to the
+    next line instead of widening the column."""
+    label.configure(anchor="w", justify="left", wraplength=470)
+    label.bind("<Configure>", lambda e: label.configure(wraplength=max(120, e.width - 2)))
+    return label
+
+
+def note(box, row, text):
+    """A small grey explanation of a setting. Right after a setting (row - 1 is its row) it goes in the setting's own
+    cell under its name, so the name and the note share one grid row and the control sits centred beside both (user,
+    27 Nov); anywhere else it gets a row of its own in the left column."""
+    cell = getattr(box, "setting_cells", {}).get(row - 1)
+    label = wrapping(tk.Label(cell or box, text=tr(text), font=("Segoe UI", 8), fg=DIM, bg=PANEL))
+    if cell:
+        label.pack(fill="x", pady=(1, 0))
+    else:
+        label.grid(row=row, column=0, sticky="ew", pady=(0, 4), padx=(0, 16))
+
+
+def setting_name(box, row, text, pady=2):
+    """A setting's name in the left column, wrapped like the notes: in a cell of its own that its note joins."""
+    cell = tk.Frame(box, bg=PANEL)
+    cell.grid(row=row, column=0, sticky="ew", pady=(5, 5), padx=(0, 16))
+    if not hasattr(box, "setting_cells"):
+        box.setting_cells = {}
+    box.setting_cells[row] = cell
+    label = wrapping(tk.Label(cell, text=tr(text), font=("Segoe UI", 10), fg=FG, bg=PANEL))
+    label.pack(fill="x")
+    return label
+
+
+class SettingsView(tk.Frame):
+    def __init__(self, master, info, on_reinstall, on_locate, on_language=None, settings=None, saved=None):
+        super().__init__(master, bg=BG)
+        self.info = info
+        self.s = dict(settings) if settings else load_settings()
+        self.on_language = on_language
+        self.vars, self.combos, self.combo_values, self.combo_labels = {}, {}, {}, {}
+        self.name_cells = {}  # each setting's name cell, for the "set in wwof.toml" notes under it
+        self.override_labels = {}
+        # The window has a fixed size, so each tab scrolls when its settings don't fit (user, 25 Nov). The wheel
+        # scrolls the tab that's showing, wherever the pointer is in it.
+        self.scrollers = {}
+        self.bind_all("<MouseWheel>", self._wheel)
+
+        head = tk.Frame(self, bg=BG)
+        head.pack(fill="x", padx=28, pady=(20, 4))
+        tk.Label(head, text=TITLE_TEXT, font=TITLE_FONT, fg=ACCENT, bg=BG).pack(side="left")
+        tk.Label(head, text="PC PORT", font=("Segoe UI", 9), fg=DIM, bg=BG
+                 ).pack(side="left", anchor="s", padx=(12, 0), pady=(0, 8))
+        choices = ["same"] + list(launcher_text.LANGUAGE_CODES)
+        current = self.s.get("launcher_language", "same")
+        self.vars["launcher_language"] = tk.StringVar(value=current if current in choices else "same")
+        # A toggle button group like the settings' (user, 29 Nov): Game (the game's language), then the codes.
+        names = [tr("Game")] + [c.upper() for c in launcher_text.LANGUAGE_CODES]
+        self._buttons(head, BG, names, lambda: choices.index(self.vars["launcher_language"].get()),
+                      lambda i: self._launcher_language(choices[i]), self.vars["launcher_language"],
+                      width=5).pack(side="right", anchor="s")
+        tk.Label(head, text=tr("Launcher language"), font=("Segoe UI", 9), fg=DIM, bg=BG
+                 ).pack(side="right", anchor="s", padx=(16, 6), pady=(0, 2))
+        tk.Label(head, text=tr("Launcher {version}", version=VERSION), font=("Segoe UI", 9), fg=DIM, bg=BG
+                 ).pack(side="right", anchor="s", pady=(0, 2))
+        self.update_line = tk.Frame(self, bg=BG)
+        self.update_line.pack(fill="x", padx=28)
+        self.needs_rebuild = version_key(built_version(info)) < version_key(GAME_VERSION)
+        if self.needs_rebuild:
+            self._banner(tr("Your game was built with {built}; this launcher is {version}. Reinstall to rebuild the "
+                            "game with this version's changes.", built=built_version(info), version=VERSION),
+                         tr("Reinstall now"), on_reinstall)
+        # wwof.exe isn't the build this install made, e.g. copied in from an older install (Bourne's GitHub issue 24).
+        self.exe_mismatch = None if self.needs_rebuild else exe_mismatch(info)
+        if self.exe_mismatch:
+            found, expected = self.exe_mismatch
+            self._banner(tr("wwof.exe isn't the game this install built: it's {found}, the install is {expected}. It "
+                            "may have been copied from another install. Reinstall to rebuild it.",
+                            found=found or tr("an older build"), expected=expected),
+                         tr("Reinstall now"), on_reinstall)
+        self._update_shown = False
+        self.check_updates(manual=False)
+        self.check_achievements()
+
+        body = tk.Frame(self, bg=BG)
+        nav = tk.Frame(body, bg=BG, width=180)
+        nav.pack(side="left", fill="y")  # level with the page (user, 27 Nov)
+        nav.pack_propagate(False)
+        self.pages_frame = tk.Frame(body, bg=PANEL)
+        self.pages_frame.pack(side="left", fill="both", expand=True)
+        self.pages, self.tab_buttons = {}, {}
+        for name in TABS:
+            b = RoundedTab(nav, tr(name), lambda n=name: self.show_tab(n))
+            b.pack(fill="x", pady=(0, 2))
+            self.tab_buttons[name] = b
+
+        box = self._page("Game files")
+        # The same two columns as the settings tabs: what each thing is on the left, its buttons on the right.
+        setting_name(box, 0, "Install location")
+        note(box, 1, str(info['game']))
+        self._button_stack(box, 0, [(tr("Reinstall from a disc image..."), on_reinstall),
+                                    (tr("Use a different install..."), on_locate)], pady=(2, 18))
+        setting_name(box, 2, "Help")
+        note(box, 3, "If the game crashes or misbehaves: the logs show what happened, and a crash report gathers them "
+                     "into one file to send with a bug report.")
+        self._button_stack(box, 2, [(tr("Open logs"), self.open_logs),
+                                    (tr("Save crash report"), self.crash_report),
+                                    (tr("Check for updates"), lambda: self.check_updates(manual=True))])
+        self._toggle(box, 4, "detailed_logs", "Detailed logs")
+        note(box, 5, "The renderer's status lines every 10 seconds instead of every minute. Turn on when a developer "
+                     "asks for logs. Each start begins a new log; the one before is kept as game.previous.log.")
+        self._subheading(box, 6, "Game")
+        setting_name(box, 7, "Shader cache")
+        note(box, 8, "The renderer's pipelines, kept so later starts are quicker. Clearing makes the next start build "
+                     "them again (a little slower at first).")
+        self._button_stack(box, 7, [(tr("Clear and rebuild"), self.clear_shader_cache)])
+        setting_name(box, 9, "Game settings file (wwof.toml)")
+        note(box, 10, "A setting changed in wwof.toml or in the game's debug menu is kept until you change it here; "
+                      "the setting shows a note while it is. This puts all of the launcher's settings back into it "
+                      "at the next Play.")
+        self._button_stack(box, 9, [(tr("Use the launcher's settings"), self.use_launcher_settings)])
+
+        box = self._page("Display")
+        self._toggle(box, 0, "fullscreen", "Fullscreen")
+        self._choice(box, 1, "resolution", "Output resolution", RESOLUTIONS, ["720p", "1080p", "1440p", "4K"])
+        self._choice(box, 2, "render_scale", "Render resolution (sharper, slower)", SCALES,
+                     ["720p", "1080p", "1440p", "2160p"])
+        note(box, 3, "The game draws at 720p; the render resolution is what the native renderer draws it at. "
+                     "Output resolution is the size of the picture on your screen. Higher render resolutions aren't "
+                     "tested in this game yet: go back to 720p if the lighting looks wrong.")
+        self._choice(box, 4, "aa", "Anti-aliasing", AA, ["Off", "SMAA", "FXAA"])
+        if IS_WINDOWS:  # the Linux SDK is built without FidelityFX (tools/build_sdk.sh)
+            self._choice(box, 5, "upscaling", "Upscaling", UPSCALING, ["Bilinear", "FSR 1", "CAS"])
+            note(box, 6, "How the picture is scaled to your screen. FSR 1 upscales with sharper edges than bilinear: "
+                         "best with a render resolution below the output (e.g. 1440p on a 4K screen).")
+        self._choice(box, 7, "fps", "Frame rate", FPS, ["60", "Uncapped", "30"])
+        note(box, 8, "60 is the original. Uncapped runs as fast as your PC and screen allow (with V-sync on, up to "
+                     "your screen's refresh rate); it's new, so report anything that runs too fast or too slow.")
+        self._toggle(box, 9, "vsync", "V-sync")
+        note(box, 10, "Off can smooth heavy scenes, with some tearing.")
+        self._choice(box, 11, "fps_counter", "FPS counter", FPS_COUNTER, ["Off", "FPS", "Detailed"])
+        self._toggle(box, 12, "hide_achievements", "Achievement pop-ups", invert=True)
+
+        box = self._page("Graphics")
+        self._slider(box, 0, "brightness", "Brightness (%)", 50, 200, 5)
+        note(box, 1, "On top of the game's own brightness setting (Options in the game). Black and white stay as they "
+                     "are.")
+        self._choice(box, 2, "texture_filtering", "Texture filtering", TEXTURE_FILTERING, ["Original", "4x", "8x", "16x"])
+        note(box, 3, "Keeps floors and walls sharp at an angle. The HUD and text keep the game's own filtering.")
+        self._choice(box, 4, "render_threads", "Render threads", RENDER_THREADS, ["Auto", "1", "2", "3", "4"])
+        note(box, 5, tr("2 records the drawing on a second thread: faster in busy scenes. 3 also copies textures on "
+                        "a third thread, for fewer hitches when areas load. 4 also copies the game's changing data on "
+                        "a fourth. Auto picks {n} on this PC. Go back to 1 if the picture flickers or objects go "
+                        "missing.", n=auto_render_threads()))
+
+        box = self._page("Audio")
+        self._choice(box, 0, "audio_buffer", "Audio buffer", AUDIO_BUFFER)
+        note(box, 1, "Raise if the sound crackles or cuts out: the game gets more time to prepare its sound. Each "
+                     "step adds a little delay (Normal about 40 ms, Large 85 ms, Largest 170 ms).")
+
+        box = self._page("Controls")
+        self._subheading(box, 0, "Controller")
+        self._slider(box, 1, "deadzone", "Extra stick dead zone (%)", 0, 40, 1)
+        note(box, 2, "On top of the game's own; raise it if the camera or Wesley drifts on his own. 0: the game's "
+                     "alone.")
+        self._toggle(box, 3, "vibration", "Controller vibration")
+        note(box, 4, "Play with an Xbox or PlayStation controller (the game shows Xbox buttons). Keyboard and mouse "
+                     "come later.")
+
+        # The same two columns as Game files: what's there on the left, the buttons on the right.
+        box = self._page("Saves", scroll=False)
+        two_columns(box)
+        setting_name(box, 0, "Saves")
+        self.saves_label = wrapping(tk.Label(box.setting_cells[0], text="", font=("Segoe UI", 8), fg=DIM, bg=PANEL))
+        self.saves_label.pack(fill="x", pady=(1, 0))
+        self._button_stack(box, 0, [(tr("Open saves folder"), self.open_saves),
+                                    (tr("Back up saves"), self.backup_saves),
+                                    (tr("Refresh"), self.refresh_saves)], pady=(2, 10))
+        style = ttk.Style(self)
+        style.configure("Saves.Treeview", background=BG, fieldbackground=BG, foreground=FG, rowheight=24,
+                        borderwidth=0)
+        style.configure("Saves.Treeview.Heading", font=("Segoe UI", 9, "bold"))
+        tree_box = tk.Frame(self.pages["Saves"], bg=PANEL)
+        tree_box.pack(fill="both", expand=True, pady=(4, 0))
+        self.saves_tree = ttk.Treeview(tree_box, style="Saves.Treeview", show="headings",
+                                       columns=("name", "modified", "size"))
+        for col, text, width in (("name", "Save", 300), ("modified", "Last saved", 150), ("size", "Size", 70)):
+            self.saves_tree.heading(col, text=tr(text, "column"), anchor="w")
+            self.saves_tree.column(col, width=width, anchor="w", stretch=col == "name")
+        bar = SlimScrollbar(tree_box, self.saves_tree.yview, PANEL)
+        self.saves_tree.configure(yscrollcommand=bar.set)
+        self.saves_tree.pack(side="left", fill="both", expand=True)
+        bar.pack(side="right", fill="y")
+        self.saves_tree.bind("<Double-1>", lambda e: self.open_save_folder())
+
+        self._page("Achievements", scroll=False)
+        self.achievements_box = tk.Frame(self.pages["Achievements"], bg=PANEL)
+        self.achievements_box.pack(fill="both", expand=True)
+
+        # Credits: what the port is built on, laid out like the settings: what it is on the left, its website on
+        # the right.
+        box = self._page("Credits")
+        row = 0
+        for title, text, url in CREDITS:
+            setting_name(box, row, title)
+            note(box, row + 1, text)
+            if url:
+                self._button_stack(box, row, [(tr("Website"), lambda u=url: webbrowser.open(u))])
+            row += 2
+        note(box, row, "Wanted: Weapons of Fate is a trademark of its owners. This project is not affiliated with or "
+                       "endorsed by Warner Bros. Interactive Entertainment, GRIN, Universal Pictures or Microsoft.")
+        self.show_tab("Game files")  # always opens here, whichever tab was open last time
+
+        foot = tk.Frame(self, bg=BG)
+        foot.pack(side="bottom", fill="x", padx=28, pady=18)
+        # Sized to the text (padx), not a fixed width: the translations are longer.
+        tk.Button(foot, text=tr("Play"), command=self.play, font=("Segoe UI", 13, "bold"), bg=ACCENT, padx=28,
+                  fg=ON_ACCENT, activebackground=ACCENT_HOVER, activeforeground=ON_ACCENT, bd=0, pady=8
+                  ).pack(side="left")
+        # Footer buttons sized to their text (user, 29 Nov: "Save settings" and "Defaults" were cut off in the
+        # translations), not to a fixed width.
+        tk.Button(foot, text=tr("Save settings"), padx=16, command=self.save, font=("Segoe UI", 12), bd=0, pady=8,
+                  fg=FG, bg="#232427", activebackground="#2c2d31", activeforeground=FG,
+                  highlightthickness=1, highlightbackground=ACCENT).pack(side="left", padx=(10, 0))
+        tk.Button(foot, text=tr("Quit"), padx=16, command=self.quit_launcher, font=("Segoe UI", 12),
+                  bd=0, pady=8).pack(side="left", padx=10)
+        tk.Button(foot, text=tr("Defaults"), padx=14, command=self.reset, font=("Segoe UI", 11),
+                  bd=0, pady=6).pack(side="right")
+        # The status line, with "Close launcher when the game starts" at its right (user, 29 Nov: in the footer the
+        # translated buttons pushed it off). A switch without the Enabled/Disabled word.
+        status_line = tk.Frame(self, bg=BG)
+        status_line.pack(side="bottom", fill="x", padx=28)
+        v = self.vars["close_on_play"] = tk.BooleanVar(value=self.s["close_on_play"])
+        self._slide_switch(status_line, v, BG).pack(side="right", padx=(6, 0))
+        tk.Label(status_line, text=tr("Close launcher when the game starts"), font=("Segoe UI", 9), fg=DIM, bg=BG
+                 ).pack(side="right")
+        self.status = tk.StringVar(value=tr("Settings are saved with Save settings, or when you press Play."))
+        tk.Label(status_line, textvariable=self.status, font=("Segoe UI", 9), fg=DIM, bg=BG, wraplength=430,
+                 justify="left", anchor="w").pack(side="left", fill="x", expand=True)
+        # The newest save, above the status line. The AI translation note shares its line, at the right.
+        self.last_save = tk.StringVar(value="")
+        line = tk.Frame(self, bg=BG)
+        line.pack(side="bottom", fill="x", padx=28)
+        tk.Label(line, textvariable=self.last_save, font=("Segoe UI", 9, "bold"), fg=FG, bg=BG,
+                 justify="left").pack(side="left")
+        if launcher_text.language() != "en":
+            tk.Label(line, text=tr("Translated by AI, not yet checked by native speakers."), font=("Segoe UI", 8),
+                     fg=DIM, bg=BG).pack(side="right")
+        self.refresh_last_save()
+        # Again when the launcher comes back to the front, e.g. after a play session with it left open.
+        top = self.winfo_toplevel()
+        top.bind("<FocusIn>", lambda e: (self.refresh_last_save(), self.refresh_overrides()) if e.widget is top
+                 else None, add="+")
+        body.pack(fill="both", expand=True, padx=28, pady=(14, 4))
+        # A launcher setting clicked is written at the next Play, even if set back to the same value (TOUCHED). Added
+        # after the window is built, so only the player's own changes (and what they cause) count.
+        for key, var in self.vars.items():
+            if key in LAUNCHER_CVARS:
+                var.trace_add("write", lambda *_, k=key: self._touched(k))
+        self._override_pending = False
+        self.refresh_overrides()
+        self.saved = saved if saved is not None else self._snapshot()
+
+    def _banner(self, text, button=None, cmd=None):
+        """A red box under the header for something the player should fix (rebuild, the wrong wwof.exe)."""
+        box = tk.Frame(self, bg=ACCENT)
+        box.pack(fill="x", padx=28, pady=(6, 2))
+        tk.Label(box, text=text, font=("Segoe UI", 10, "bold"), fg=ON_ACCENT, bg=ACCENT, wraplength=700,
+                 justify="left").pack(side="left", padx=10, pady=8)
+        if button:
+            tk.Button(box, text=button, command=cmd, font=("Segoe UI", 10, "bold"), bd=0, padx=10, pady=4
+                      ).pack(side="right", padx=10)
+
+    def _touched(self, key):
+        TOUCHED.add(key)
+        if not self._override_pending:  # once per burst of changes (one click can set several settings)
+            self._override_pending = True
+            self.after_idle(self.refresh_overrides)
+
+    def _toml_preview(self):
+        """What Play would do to wwof.toml now: (kept names, the file's values)."""
+        s = dict(self.collect())
+        screen = (self.winfo_screenwidth(), self.winfo_screenheight())
+        wanted = game_cvars(s, screen)
+        force = set(wanted) if FORCE_ALL["on"] else touched_cvars(TOUCHED)
+        toml = game_tomls(self.info)[0]
+        state, kept, _ = sync_game_toml(toml, wanted, (s.get("toml_written") or {}).get(toml.name) or {}, force,
+                                        write=False)
+        return kept, state["file"]
+
+    def refresh_overrides(self):
+        """Under each launcher setting that wwof.toml overrides (a value kept from there), a note with the value the
+        game will use (Bourne's GitHub issue 24: Frame rate showed 30 but the toml's frame_rate = 60 was used)."""
+        self._override_pending = False
+        if not self.winfo_exists():  # redrawn in another language since this was scheduled
+            return
+        try:
+            kept, values = self._toml_preview()
+        except (OSError, KeyError, ValueError, IndexError):
+            kept, values = [], {}
+        for key, cell in self.name_cells.items():
+            names = [n for n in LAUNCHER_CVARS.get(key, ()) if n in kept]
+            label = self.override_labels.get(key)
+            if not names:
+                if label:
+                    label.pack_forget()
+                continue
+            text = tr("Set in wwof.toml, which the game uses: {values}. Click this setting to use the launcher's value "
+                      "again.", values=", ".join(f"{n} = {values.get(n, '?')}" for n in names))
+            if label is None:
+                label = self.override_labels[key] = wrapping(tk.Label(cell, font=("Segoe UI", 8, "bold"), fg=ACCENT,
+                                                                      bg=PANEL))
+            label.configure(text=text)
+            label.pack(fill="x", pady=(1, 0))
+
+    def use_launcher_settings(self):
+        FORCE_ALL["on"] = True
+        self.refresh_overrides()
+        self.status.set(tr("At the next Play, all of the launcher's settings go into wwof.toml, replacing settings "
+                           "changed there or in the game's debug menu."))
+
+    # widgets ------------------------------------------------------------
+    def _page(self, title, scroll=True):
+        """A tab's page. With scroll, its settings sit in a canvas with a scroll bar that shows when they don't fit;
+        without (Saves, Achievements), the page lays out its own scrolling list."""
+        if not scroll:
+            page = tk.Frame(self.pages_frame, bg=PANEL, padx=22, pady=18)
+            page.place(relx=0, rely=0, relwidth=1, relheight=1)
+            box = tk.Frame(page, bg=PANEL)
+            box.pack(fill="x")
+            box.columnconfigure(1, weight=1)
+            self.pages[title] = page
+            return box
+        page = tk.Frame(self.pages_frame, bg=PANEL)
+        page.place(relx=0, rely=0, relwidth=1, relheight=1)
+        canvas = tk.Canvas(page, bg=PANEL, highlightthickness=0, bd=0)
+        bar = SlimScrollbar(page, canvas.yview, PANEL)
+        inner = tk.Frame(canvas, bg=PANEL, padx=22, pady=18)
+        window = canvas.create_window((0, 0), window=inner, anchor="nw")
+        canvas.configure(yscrollcommand=bar.set)
+        canvas.pack(side="left", fill="both", expand=True)
+
+        def fit(_=None):
+            canvas.configure(scrollregion=(0, 0, inner.winfo_reqwidth(), inner.winfo_reqheight()))
+            if inner.winfo_reqheight() > canvas.winfo_height() > 1:
+                if not bar.winfo_ismapped():
+                    bar.pack(side="right", fill="y", before=canvas)
+            else:
+                if bar.winfo_ismapped():
+                    bar.pack_forget()
+                canvas.yview_moveto(0)
+
+        inner.bind("<Configure>", fit)
+        canvas.bind("<Configure>", lambda e: (canvas.itemconfigure(window, width=e.width), fit()))
+        box = tk.Frame(inner, bg=PANEL)
+        box.pack(fill="x")
+        two_columns(box)
+        self.pages[title] = page
+        self.scrollers[title] = canvas
+        return box
+
+    def _wheel(self, event):
+        canvas = self.scrollers.get(self.s.get("tab"))
+        try:
+            if canvas is None or not canvas.winfo_exists():
+                return
+            first, last = canvas.yview()
+            if first > 0 or last < 1:
+                canvas.yview_scroll(-1 * (event.delta // 120 or (1 if event.delta > 0 else -1)), "units")
+        except tk.TclError:  # a view the launcher has already swapped out
+            pass
+
+    def _subheading(self, box, row, text):
+        tk.Label(box, text=tr(text), font=("Segoe UI", 9, "bold"), fg=DIM, bg=PANEL
+                 ).grid(row=row, column=0, columnspan=2, sticky="w", pady=(14, 4))
+
+    def show_tab(self, name):
+        self.pages[name].tkraise()
+        if name == "Saves":
+            self.refresh_saves()
+        elif name == "Achievements":
+            self.refresh_achievements()
+        for n, b in self.tab_buttons.items():
+            b.set_open(n == name)
+        self.s["tab"] = name
+
+    def _link(self, parent, text, cmd):
+        return link_button(parent, text, cmd)
+
+    def _button(self, parent, bg, text, cmd):
+        """A button in the toggle-button-group style (an unlit button of a group): dark, thin grey border, gold focus
+        outline. Click, or Space/Return when it has focus."""
+        holder = tk.Frame(parent, bg="#4a505a", padx=1, pady=1, highlightthickness=1, highlightbackground=bg,
+                          highlightcolor=ACCENT_HOVER, takefocus=1)
+        face = tk.Label(holder, text=text, font=("Segoe UI", 9), bg="#2a2d35", fg=FG, width=1, pady=2,
+                        cursor="hand2")
+        face.pack(fill="x")
+        face.bind("<Enter>", lambda _: face.config(bg="#353a43"))
+        face.bind("<Leave>", lambda _: face.config(bg="#2a2d35"))
+        face.bind("<ButtonRelease-1>", lambda _: (cmd(), "break")[1])
+        for key in ("<space>", "<Return>"):
+            holder.bind(key, lambda _: (cmd(), "break")[1])
+        return holder
+
+    def _button_stack(self, box, row, buttons, pady=2):
+        """The right-hand column of a row: one or more buttons, one under another, as wide as the column."""
+        stack = tk.Frame(box, bg=PANEL)
+        stack.grid(row=row, column=1, sticky="ew", pady=pady)
+        for i, (text, cmd) in enumerate(buttons):
+            self._button(stack, PANEL, text, cmd).pack(fill="x", pady=(0 if i == 0 else 4, 0))
+        return stack
+
+    def _slide_switch(self, parent, v, bg, on="Enabled", off="Disabled", invert=False, show_state=False):
+        """The 26 Nov slide switch, kept for "Close launcher when the game starts" in the bottom bar (user, 27 Nov:
+        not a button group there). An on/off switch for the BooleanVar v, in a frame on background bg, with its state written beside it
+        (user, 26 Nov: tick boxes weren't clear). Click the switch or its word, or Space when it has focus. invert: the
+        setting is stored the other way round (hide_achievements under "Achievement pop-ups")."""
+        holder = tk.Frame(parent, bg=bg)
+        state = tk.Label(holder, font=("Segoe UI", 9), bg=bg, anchor="e", cursor="hand2")
+        if show_state:
+            state.pack(side="left", padx=(0, 8))
+        switch = tk.Canvas(holder, width=44, height=22, bg=bg, highlightthickness=1, highlightbackground=bg,
+                           highlightcolor=ACCENT_HOVER, cursor="hand2", takefocus=1)
+        switch.pack(side="left")
+
+        def draw(*_):
+            on_now = bool(v.get()) != invert
+            track = ACCENT if on_now else "#3a3f46"
+            switch.delete("all")
+            switch.create_oval(1, 1, 21, 21, fill=track, outline=track)
+            switch.create_oval(23, 1, 43, 21, fill=track, outline=track)
+            switch.create_rectangle(11, 1, 33, 21, fill=track, outline=track)
+            x = 25 if on_now else 4
+            switch.create_oval(x, 4, x + 15, 19, fill=FG, outline="")
+            state.config(text=tr(on if on_now else off), fg=FG if on_now else DIM)
+
+        def flip(_=None):
+            v.set(not v.get())
+            return "break"
+
+        for w in (switch, state):
+            w.bind("<Button-1>", flip)
+        switch.bind("<space>", flip)
+        v.trace_add("write", draw)
+        draw()
+        return holder
+
+
+    def _buttons(self, parent, bg, labels, current, choose, var, width=1):
+        """A toggle button group: joined buttons, one per label, the current one lit (user, 27 Nov). current() gives
+        the lit button's index, choose(i) picks one; redrawn whenever var changes. Click a button, or Left/Right when
+        the group has focus (Space moves to the next one)."""
+        holder = tk.Frame(parent, bg="#4a505a", padx=1, pady=1, highlightthickness=1, highlightbackground=bg,
+                          highlightcolor=ACCENT_HOVER, takefocus=1)
+        buttons = []
+        for i, label in enumerate(labels):
+            # The group fills the control column, its buttons sharing it equally (user, 27 Nov).
+            holder.columnconfigure(i, weight=1, uniform="buttons")
+            # width: 1 in the settings (the grid stretches the group); more where it sits at its own size.
+            b = tk.Label(holder, text=label, font=("Segoe UI", 9), width=width, pady=2, cursor="hand2")
+            b.grid(row=0, column=i, sticky="nsew", padx=(0, 1) if i < len(labels) - 1 else 0)
+            buttons.append(b)
+
+        def draw(*_):
+            lit = current()
+            for i, b in enumerate(buttons):
+                b.config(bg=ACCENT if i == lit else "#2a2d35", fg=ON_ACCENT if i == lit else DIM)
+
+        def pick(i):
+            choose(max(0, min(len(buttons) - 1, i)))
+            holder.focus_set()
+            return "break"
+
+        def hover(i, entering):
+            if i != current():
+                buttons[i].config(bg="#353a43" if entering else "#2a2d35")
+
+        for i, b in enumerate(buttons):
+            b.bind("<Button-1>", lambda _, i=i: pick(i))
+            b.bind("<Enter>", lambda _, i=i: hover(i, True))
+            b.bind("<Leave>", lambda _, i=i: hover(i, False))
+        holder.bind("<Left>", lambda _: pick(current() - 1))
+        holder.bind("<Right>", lambda _: pick(current() + 1))
+        holder.bind("<space>", lambda _: pick((current() + 1) % len(buttons)))
+        var.trace_add("write", draw)
+        draw()
+        return holder
+
+    def _switch(self, parent, v, bg, on="Enabled", off="Disabled", invert=False, show_state=True):
+        """An on/off setting for the BooleanVar v: a two-button group, Enabled | Disabled. invert: the setting is
+        stored the other way round (hide_achievements under "Achievement pop-ups"). show_state is kept for callers
+        of the 26 Nov switch; both words are always shown now."""
+        return self._buttons(parent, bg, [tr(on), tr(off)],
+                             lambda: 0 if bool(v.get()) != invert else 1,
+                             lambda i: v.set((i == 0) != invert), v)
+
+    def _choice(self, box, row, key, text, values, labels=None):
+        """A settings row choosing one of a few values with a toggle button group. labels: shorter words for the
+        buttons than the saved values (which stay as they were, so existing settings keep working)."""
+        values = list(values)
+        labels = list(labels) if labels else values
+        v = self.vars[key] = tk.StringVar(value=self.s[key] if self.s[key] in values else DEFAULTS[key])
+        setting_name(box, row, text)
+        self.name_cells[key] = box.setting_cells[row]
+        self._buttons(box, PANEL, [tr_label(x) for x in labels],
+                      lambda: values.index(v.get()) if v.get() in values else 0,
+                      lambda i: v.set(values[i]), v).grid(row=row, column=1, sticky="ew", pady=2)
+
+    def _toggle(self, box, row, key, text, invert=False):
+        """A settings row: its name on the left, the switch on the right (like the drop-downs)."""
+        v = self.vars[key] = tk.BooleanVar(value=self.s[key])
+        setting_name(box, row, text)
+        self.name_cells[key] = box.setting_cells[row]
+        self._switch(box, v, PANEL, invert=invert).grid(row=row, column=1, sticky="ew", pady=2)
+
+    def _combo(self, box, row, key, text, values):
+        """A settings row with a drop-down, styled and sized like the toggle button groups (user, 27 Nov)."""
+        values = list(values)
+        v = self.vars[key] = tk.StringVar(value=self.s[key] if self.s[key] in values else DEFAULTS[key])
+        label = setting_name(box, row, text)
+        self.name_cells[key] = box.setting_cells[row]
+        combo = dropdown(box, PANEL, [tr_label(x) for x in values],
+                         lambda: values.index(v.get()) if v.get() in values else 0,
+                         lambda i: v.set(values[i]))
+        combo.grid(row=row, column=1, sticky="ew", pady=2)
+        self.combos[key] = combo
+        self.combo_labels[key] = label
+        self.combo_values[key] = values
+        v.trace_add("write", lambda *_: combo.refresh())
+
+    def _slider(self, box, row, key, text, lo, hi, step):
+        v = self.vars[key] = tk.IntVar(value=int(self.s[key]))
+        setting_name(box, row, text, pady=0)
+        self.name_cells[key] = box.setting_cells[row]
+        tk.Scale(box, variable=v, from_=lo, to=hi, resolution=step, orient="horizontal", length=120,
+                 bg=PANEL, fg=FG, troughcolor="#2a2d35", highlightthickness=0, bd=0, activebackground=ACCENT
+                 ).grid(row=row, column=1, sticky="ew")  # as wide as the column, like the button groups
+
+    def _launcher_language(self, choice):
+        """A launcher language picked: saved at once on its own, then the launcher is drawn again in it."""
+        self.vars["launcher_language"].set(choice)
+        try:
+            stored = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            stored = dict(DEFAULTS)
+        stored["launcher_language"] = choice
+        try:
+            save_settings(stored)
+        except OSError:
+            pass
+        saved = json.loads(self.saved)
+        saved["launcher_language"] = choice
+        self.saved = json.dumps(saved, sort_keys=True, default=str)
+        if self.on_language:
+            self.after_idle(self.on_language, self.collect(), self.saved)
+
+    def _game_language_changed(self):
+        if self.vars["launcher_language"].get() == "same" and self.on_language \
+                and launcher_text.resolve("same", self.vars["language"].get()) != launcher_text.language():
+            self.after_idle(self.on_language, self.collect(), self.saved)
+        elif hasattr(self, "achievements_box"):
+            self.refresh_achievements()
+
+    # actions --------------------------------------------------------------
+    def collect(self):
+        for k, v in self.vars.items():
+            self.s[k] = v.get()
+        return self.s
+
+    def reset(self):
+        for k, v in self.vars.items():
+            if k != "launcher_language":
+                v.set(DEFAULTS[k])
+
+    def check_achievements(self):
+        """No achievement list yet: read it from default.xex (xex_achievements.py) in the background, so the
+        Achievements tab doesn't wait for the game's first start."""
+        folder = user_data_dir(self.info) / "achievements"
+        try:
+            lists = sorted(folder.glob("*-list.json")) if folder.is_dir() else []
+            current = bool(lists) and all("names" in a for a in
+                                          json.loads(lists[0].read_text(encoding="utf-8")).get("achievements", []))
+        except (OSError, ValueError, AttributeError):
+            current = False
+        xex = Path(self.info["game"]) / "default.xex"
+        if current or not xex.is_file():
+            return
+        result = {}
+
+        def work():
+            try:
+                result["path"] = xex_achievements.export(xex, user_data_dir(self.info))
+            except Exception as e:
+                result["error"] = e
+            result["done"] = True
+
+        threading.Thread(target=work, daemon=True).start()
+        self.after(300, self._poll_achievements, result, 100)
+
+    def _poll_achievements(self, result, tries):
+        try:
+            if not self.winfo_exists():
+                return
+            if not result.get("done"):
+                if tries > 0:
+                    self.after(300, self._poll_achievements, result, tries - 1)
+                return
+            if result.get("path"):
+                self.refresh_achievements()
+        except tk.TclError:
+            pass
+
+    def check_updates(self, manual):
+        result = {}
+        threading.Thread(target=lambda: result.update(found=latest_release(), done=True), daemon=True).start()
+        if manual:
+            self.status.set(tr("Checking for updates..."))
+        self.after(300, self._poll_update, result, manual, 40)
+
+    def _poll_update(self, result, manual, tries):
+        try:
+            if not self.winfo_exists():
+                return
+            if not result.get("done"):
+                if tries > 0:
+                    self.after(300, self._poll_update, result, manual, tries - 1)
+                elif manual:
+                    self.status.set(tr("Couldn't reach GitHub to check for updates."))
+                return
+            found = result.get("found")
+            if found and version_key(found[0]) > version_key(VERSION):
+                self._show_update(*found)
+                if manual:
+                    self.status.set(tr("Version {version} is out: \"Download and update\" above.",
+                                       version=found[0].lstrip('vV')))
+            elif manual:
+                self.status.set(tr("You have the latest version ({version}).", version=VERSION) if found
+                                else tr("Couldn't reach GitHub to check for updates."))
+        except tk.TclError:
+            pass
+
+    def _show_update(self, tag, url, exe_url=None):
+        if self._update_shown:
+            return
+        self._update_shown = True
+        version = tag.lstrip("vV")
+        tk.Label(self.update_line, text=tr("Update available: {version} (you have {current}).", version=version,
+                                           current=VERSION),
+                 font=("Segoe UI", 10, "bold"), fg=ACCENT_HOVER, bg=BG).pack(side="left")
+        if exe_url:
+            tk.Button(self.update_line, text=tr("Download and update"), font=("Segoe UI", 10, "bold"), bd=0, padx=8,
+                      command=lambda: self.download_update(version, exe_url)).pack(side="left", padx=10)
+        self._link(self.update_line, tr("What's new"), lambda: webbrowser.open(url)).pack(side="left")
+
+    def download_update(self, version, exe_url):
+        dest = LAUNCHER_HOME / "updates" / (f"WantedWeaponsOfFate-{version}.exe" if IS_WINDOWS else
+                                            f"WantedWeaponsOfFate-{version}")
+        state = {"frac": None, "done": False, "error": None}
+
+        def work():
+            try:
+                download_file(exe_url, dest, lambda f: state.update(frac=f))
+            except Exception as e:
+                state["error"] = e
+            state["done"] = True
+
+        def poll():
+            try:
+                if not self.winfo_exists():
+                    return
+            except tk.TclError:
+                return
+            if not state["done"]:
+                f = state["frac"]
+                self.status.set(tr("Downloading {version}...", version=version) +
+                                (f" {int(f * 100)}%" if f is not None else ""))
+                self.after(250, poll)
+                return
+            if state["error"]:
+                self.status.set(tr("Download failed ({error}). Use \"What's new\" to download it yourself.",
+                                   error=state['error']))
+                return
+            self.status.set(tr("Downloaded {version} to {folder}.", version=version, folder=dest.parent))
+            if messagebox.askyesno(tr("Update"), tr("{version} is downloaded.\n\nStart it now? This launcher closes, "
+                                                    "and the new one asks you to reinstall the game (pick your disc "
+                                                    "image) so the game is rebuilt with the update.",
+                                                    version=version)):
+                try:
+                    if not IS_WINDOWS:
+                        dest.chmod(0o755)
+                    subprocess.Popen([str(dest)], cwd=str(dest.parent), env=clean_env(),
+                                     start_new_session=not IS_WINDOWS)
+                except OSError as e:
+                    messagebox.showerror(tr("Update"), tr("Couldn't start {file}: {error}", file=dest, error=e))
+                    return
+                self.winfo_toplevel().destroy()
+
+        threading.Thread(target=work, daemon=True).start()
+        self.status.set(tr("Downloading {version}...", version=version))
+        self.after(250, poll)
+
+    def open_logs(self):
+        folder = logs_dir(self.info)
+        try:
+            open_path(folder)
+        except OSError as e:
+            messagebox.showerror(tr("Open logs"), tr("Couldn't open {folder}: {error}", folder=folder, error=e))
+
+    def clear_shader_cache(self):
+        """Deletes the native renderer's pipeline cache: the next start builds it again."""
+        import shutil
+        folder = shader_cache_dir(self.info)
+        title = tr("Shader cache")
+        if not folder.is_dir():
+            self.status.set(tr("The shader cache is already empty: it's built at the next start."))
+            return
+        if not messagebox.askyesno(title, tr("Delete the shader cache? The next start builds it again "
+                                             "(a few seconds longer).")):
+            return
+        try:
+            shutil.rmtree(folder)
+        except OSError as e:
+            messagebox.showerror(title, tr("Couldn't delete {folder}: {error}\nIs the game still "
+                                           "running?", folder=folder, error=e))
+            return
+        self.status.set(tr("Shader cache cleared: it's built again at the next start."))
+
+    def open_saves(self):
+        folder = user_data_dir(self.info)
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            open_path(folder)
+        except OSError as e:
+            messagebox.showerror(tr("Saves"), tr("Couldn't open {folder}: {error}", folder=folder, error=e))
+
+    def backup_saves(self):
+        try:
+            out = backup_saves(self.info)
+        except (OSError, zipfile.BadZipFile) as e:
+            messagebox.showerror(tr("Back up saves"), tr("Couldn't back up the saves: {error}", error=e))
+            return
+        messagebox.showinfo(tr("Back up saves"), tr("Saved {file} to {folder}.\n\nTo restore it, close the game and "
+                                                    "unzip it into {saves folder}, replacing the files there.")
+                            .replace("{file}", out.name).replace("{folder}", str(out.parent))
+                            .replace("{saves folder}", str(out.parent.parent)))
+        try:
+            open_path(out.parent)
+        except OSError:
+            pass
+
+    def refresh_saves(self):
+        root = user_data_dir(self.info)
+        self.saves_tree.delete(*self.saves_tree.get_children())
+        self.save_paths = {}
+        saves = list_saves(root)
+        for i, save in enumerate(saves):
+            iid = str(i)
+            self.save_paths[iid] = save["path"]
+            self.saves_tree.insert("", "end", iid=iid, values=(
+                save["name"], self._saved_at(save), tr("{n} KB", n=f"{save['size'] / 1024:.0f}")))
+        where = tr("Saves folder: {folder}", folder=root)
+        count = (tr("{n} saved game. ", n=1) if len(saves) == 1 else tr("{n} saved games. ", n=len(saves))) if saves \
+            else tr("No saved games yet. ")
+        self.saves_label.configure(text=count + where + "\n" + tr("Double-click a save to open its folder."))
+        self.refresh_last_save(saves)
+
+    def _saved_at(self, save):
+        t = time.localtime(save["modified"])
+        return self._date(t) + time.strftime("  %H:%M", t)
+
+    def refresh_last_save(self, saves=None):
+        """The footer's line: the newest save and when it was made."""
+        if saves is None:
+            saves = list_saves(user_data_dir(self.info))
+        if not saves:
+            self.last_save.set("")
+            return
+        self.last_save.set(tr("Last save: {mission}", mission=f"{saves[0]['name']} · {self._saved_at(saves[0])}"))
+
+    @staticmethod
+    def _date(t):
+        months = tr("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec").split()
+        return f"{t.tm_mday} {months[t.tm_mon - 1]} {t.tm_year}"
+
+    def open_save_folder(self):
+        sel = self.saves_tree.selection()
+        if sel and sel[0] in self.save_paths:
+            try:
+                open_path(self.save_paths[sel[0]])
+            except OSError as e:
+                messagebox.showerror(tr("Saves"), tr("Couldn't open the folder: {error}", error=e))
+
+    def refresh_achievements(self):
+        box = self.achievements_box
+        for child in box.winfo_children():
+            child.destroy()
+        try:
+            items = load_achievements(self.info, LANGUAGES.get(self.vars["language"].get(), 1))
+        except (OSError, ValueError, KeyError) as e:
+            tk.Label(box, text=tr("Couldn't read the achievements: {error}", error=e), font=("Segoe UI", 10), fg=FG,
+                     bg=PANEL).pack(anchor="w")
+            return
+        if not items:
+            tk.Label(box, text=tr("Start the game once (to the title screen) and its achievements appear here."),
+                     font=("Segoe UI", 10), fg=FG, bg=PANEL).pack(anchor="w")
+            return
+        got = [a for a in items if a["unlocked"]]
+        score = sum(int(a["gamerscore"]) for a in got)
+        total = sum(int(a["gamerscore"]) for a in items)
+        tk.Label(box, text=tr("{got} of {total} unlocked    {score} of {max} G", got=len(got), total=len(items),
+                              score=score, max=total), font=("Segoe UI", 11, "bold"),
+                 fg=FG, bg=PANEL, anchor="w").pack(fill="x", pady=(0, 8))
+        outer = tk.Frame(box, bg=PANEL)
+        outer.pack(fill="both", expand=True)
+        canvas = tk.Canvas(outer, bg=PANEL, highlightthickness=0)
+        bar = SlimScrollbar(outer, canvas.yview, PANEL)
+        rows = tk.Frame(canvas, bg=PANEL)
+        rows.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        window = canvas.create_window((0, 0), window=rows, anchor="nw")
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window, width=e.width))
+        canvas.configure(yscrollcommand=bar.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        bar.pack(side="right", fill="y")
+        self.scrollers["Achievements"] = canvas
+        self.achievement_images = []
+        items = sorted(got, key=lambda a: time.mktime(a["unlocked"]), reverse=True) + \
+            [a for a in items if not a["unlocked"]]
+        for a in items:
+            bg = BG if a["unlocked"] else PANEL
+            row = tk.Frame(rows, bg=bg, padx=8, pady=6)
+            row.pack(fill="x", pady=2)
+            icon = None
+            if a.get("icon_path") and a["icon_path"].is_file():
+                try:
+                    icon = tk.PhotoImage(file=str(a["icon_path"]))
+                    if icon.width() >= 64:
+                        icon = icon.subsample(max(1, icon.width() // 48))
+                    self.achievement_images.append(icon)
+                except tk.TclError:
+                    icon = None
+            holder = tk.Frame(row, bg=bg, width=48, height=48)
+            holder.grid(row=0, column=0, rowspan=2, padx=(0, 10))
+            holder.grid_propagate(False)
+            if icon:
+                tk.Label(holder, image=icon, bg=bg).place(relx=0.5, rely=0.5, anchor="center")
+            dim = not a["unlocked"]
+            tk.Label(row, text=a["name"], font=("Segoe UI", 10, "bold"), fg=DIM if dim else FG, bg=bg,
+                     anchor="w").grid(row=0, column=1, sticky="w")
+            desc = a["description"] if a["unlocked"] or not a.get("locked_description") else a["locked_description"]
+            tk.Label(row, text=desc, font=("Segoe UI", 9), fg=DIM, bg=bg, anchor="w", justify="left",
+                     wraplength=420).grid(row=1, column=1, sticky="w")
+            when = tr("Unlocked {date}", date=self._date(a["unlocked"])) if a["unlocked"] else tr("Locked")
+            tk.Label(row, text=f"{a['gamerscore']} G", font=("Segoe UI", 10, "bold"),
+                     fg=ACCENT_HOVER if a["unlocked"] else DIM, bg=bg).grid(row=0, column=2, sticky="e", padx=(10, 0))
+            tk.Label(row, text=when, font=("Segoe UI", 8), fg=DIM, bg=bg).grid(row=1, column=2, sticky="e", padx=(10, 0))
+            row.columnconfigure(1, weight=1)
+
+    def crash_report(self):
+        try:
+            out = save_crash_report(self.info)
+        except OSError as e:
+            messagebox.showerror(tr("Crash report"), tr("Couldn't save the report: {error}", error=e))
+            return
+        messagebox.showinfo(tr("Crash report"), tr("Saved {file} to {folder}.\n\nAttach it when you report a problem. "
+                                                   "It contains the game log, your launcher settings and any crash "
+                                                   "dump (no game files).", file=out.name, folder=out.parent))
+
+    def save(self):
+        """Saves the settings without starting the game (Play saves them too)."""
+        save_settings(self.collect())
+        self.saved = self._snapshot()
+        self.status.set(tr("Settings saved."))
+
+    def _snapshot(self) -> str:
+        return json.dumps({k: v for k, v in self.collect().items() if k != "tab"}, sort_keys=True, default=str)
+
+    def unsaved(self) -> bool:
+        return self._snapshot() != getattr(self, "saved", None)
+
+    def confirm_close(self) -> bool:
+        if not self.unsaved():
+            return True
+        answer = messagebox.askyesnocancel(tr("Quit"), tr("Save your changed settings before quitting?"))
+        if answer is None:
+            return False
+        if answer:
+            self.save()
+        return True
+
+    def quit_launcher(self):
+        if self.confirm_close():
+            self.winfo_toplevel().destroy()
+
+    def play(self):
+        if self.needs_rebuild and not messagebox.askyesno(
+                tr("Play"), tr("The game hasn't been rebuilt for {version} yet, so this version's changes aren't "
+                               "in it, and its new settings may not work.\n\nPlay anyway? (Reinstall now to rebuild "
+                               "it.)", version=VERSION)):
+            return
+        if self.exe_mismatch and not messagebox.askyesno(
+                tr("Play"), tr("wwof.exe isn't the game this install built, so settings and fixes may not match.\n\n"
+                               "Play anyway? (Reinstall now to rebuild it.)")):
+            return
+        s = self.collect()
+        save_settings(s)
+        self.saved = self._snapshot()
+        exe, game = Path(self.info["exe"]), Path(self.info["game"])
+        if not any(exe.parent.glob(plugin_glob("native"))):
+            messagebox.showerror(tr("Play"), tr("The native renderer (rexgpu-native) isn't next to wwof.exe. "
+                                                "Reinstall to rebuild the game."))
+            return
+        log = logs_dir(self.info) / "game.log"
+        screen = (self.winfo_screenwidth(), self.winfo_screenheight())
+        rotate_game_log(log)
+        summary = tr("Game started.")
+        written = s.get("toml_written") or {}
+        cvars = game_cvars(s, screen)
+        force = set(cvars) if FORCE_ALL["on"] else touched_cvars(TOUCHED)
+        kept_all, defaulted_all = [], []
+        for toml in game_tomls(self.info):
+            try:
+                written[toml.name], kept, defaulted = sync_game_toml(toml, cvars, written.get(toml.name) or {}, force)
+            except OSError as e:
+                messagebox.showerror(tr("Play"), tr("Couldn't write the game's settings file, {name} ({error}). Is "
+                                                    "the game already running?", name=toml.name, error=e))
+                return
+            kept_all += [k for k in kept if k not in kept_all]
+            defaulted_all += [k for k in defaulted if k not in defaulted_all]
+        TOUCHED.clear()
+        FORCE_ALL["on"] = False
+        s["toml_written"] = written
+        save_settings(s)
+        self.saved = self._snapshot()
+        self.refresh_overrides()
+        if kept_all:
+            summary += " " + tr("Kept from the game's settings file: {names}", names=", ".join(kept_all))
+        if defaulted_all:
+            summary += " " + tr("{count} at the game's defaults (left out of the game's settings file).",
+                                count=len(defaulted_all))
+        args = [str(exe), "--game_data_root", str(game)] + game_args(s, screen) + ["--log_file", str(log)]
+        try:
+            # The working folder is the exe's: the renderer finds its files there.
+            start_game(args, exe.parent, game_env(s))
+        except OSError as e:
+            messagebox.showerror(tr("Play"), tr("Couldn't start the game: {error}", error=e))
+            return
+        self.status.set(summary)
+        if s["close_on_play"]:
+            self.after(800, self.winfo_toplevel().destroy)
+
+
+class Launcher:
+    def __init__(self):
+        self.root = make_root(APP_NAME)
+        # A fixed size: the settings tabs scroll instead (user, 25 Nov).
+        height = min(720, self.root.winfo_screenheight() - 80)
+        self.root.geometry(f"980x{height}")
+        self.root.resizable(False, False)
+        self.view = None
+        s = load_settings()
+        launcher_text.set_language(launcher_text.resolve(s.get("launcher_language", "same"),
+                                                         s.get("language") if load_install() else None))
+        info = load_install()
+        if info:
+            self.show_settings(info)
+        else:
+            self.show_install(first_time=True)
+        self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+
+    def _swap(self, view):
+        if self.view:
+            self.view.destroy()
+        self.view = view
+        view.pack(fill="both", expand=True)
+
+    def show_settings(self, info, settings=None, saved=None):
+        self._swap(SettingsView(self.root, info, on_reinstall=lambda: self.show_install(), on_locate=self.locate,
+                                on_language=lambda s, done: self._relabel(info, s, done), settings=settings,
+                                saved=saved))
+
+    def _relabel(self, info, s, saved):
+        launcher_text.set_language(launcher_text.resolve(s.get("launcher_language", "same"), s.get("language")))
+        self.show_settings(info, settings=s, saved=saved)
+
+    def show_install(self, first_time=False, iso="", folder=None):
+        info = load_install()
+        default = Path(info["root"]) if info and info.get("root") else None
+        back = None if first_time else (lambda: self.show_settings(load_install()))
+        view = InstallView(self.root, on_installed=self.installed, on_back=back, default_dir=default,
+                           on_language=lambda choice, iso, folder: self._relabel_install(first_time, choice, iso,
+                                                                                         folder),
+                           language_choice=load_settings().get("launcher_language", "same"), iso=iso)
+        if folder:
+            view.dir_var.set(folder)
+        if first_time:
+            link_button(view, tr("Already installed? Locate wwof.exe..."), self.locate
+                        ).pack(anchor="w", padx=28, pady=(8, 0))
+        self._swap(view)
+
+    def _relabel_install(self, first_time, choice, iso, folder):
+        s = load_settings()
+        s["launcher_language"] = choice
+        try:
+            save_settings(s)
+        except OSError:
+            pass
+        info = load_install()
+        launcher_text.set_language(launcher_text.resolve(choice, s.get("language") if info else None))
+        self.show_install(first_time, iso=iso, folder=folder)
+
+    def installed(self, exe, game, root):
+        self.show_settings(save_install(exe, game, root))
+
+    def locate(self):
+        exe = filedialog.askopenfilename(title=tr("Locate wwof.exe"),
+                                         filetypes=[("wwof.exe", "wwof.exe"), (tr("Programs"), "*.exe")] if IS_WINDOWS
+                                         else [("wwof", "wwof"), (tr("All files"), "*")])
+        if not exe:
+            return
+        game = filedialog.askdirectory(title=tr("Choose the extracted game folder (the one with default.xex)"))
+        if not game:
+            return
+        if not (Path(game) / "default.xex").is_file():
+            messagebox.showerror(tr("Locate"), tr("That folder doesn't contain default.xex."))
+            return
+        self.show_settings(save_install(exe, game))
+
+    def on_close(self):
+        if isinstance(self.view, SettingsView) and not self.view.confirm_close():
+            return
+        if isinstance(self.view, InstallView) and self.view.busy():
+            if not messagebox.askyesno(tr("Install running"), tr("An install is still running. Quit anyway?\nRunning "
+                                                                 "the launcher again will pick up where it left off.")):
+                return
+        self.root.destroy()
+
+    def run(self):
+        self.root.mainloop()
+
+
+if __name__ == "__main__":
+    Launcher().run()

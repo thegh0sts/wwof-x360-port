@@ -1,0 +1,95 @@
+# wwof (3 Dec 2026): render scale - viewports whose origin sits on a guest pixel centre (D3D half-pixel offset:
+# pix_center kD3DZero, viewport offset = scale) are moved so it sits just under half a host pixel in (of the
+# Host()-rounded viewport), so viewport-filling passes cover the same pixels as at 1x (2x/1.5x was white: the
+# luminance chain crept one host pixel a pass and auto-exposure read an unwritten texel).
+# BOTS_GFX_SCALED_HALF_PIXEL=guest: old placement; =log: log small viewports. BOTS_GFX_NDC_NUDGE=n: diagnostic,
+# moves every draw n host pixels at render scale.
+
+diff --git a/src/gfx/vk/draw.cpp b/src/gfx/vk/draw.cpp
+index 2cc8371..4326ae6 100644
+--- a/src/gfx/vk/draw.cpp
++++ b/src/gfx/vk/draw.cpp
+@@ -1685,6 +1685,66 @@ void Renderer::IssueDraw(const rg::RegisterFile& regs, const ShaderLoad& vs, con
+   du::GetHostViewportInfo(regs, samples_x, samples_y, false, props.maxViewportDimensions[0], props.maxViewportDimensions[1], true,
+                           depth_control, false, false, pshader && pshader->writes_depth(), viewport);
+   sub_add(sub_.viewport_ns, sub_t);
++  // Render scale and half-pixel viewport origins. D3D's half-pixel offset (pix_center kD3DZero, or a +0.5 the
++  // runtime puts in PA_CL_VPORT_X/YOFFSET itself) puts the viewport's left/top edge on a guest pixel centre. At 1x a
++  // viewport-filling triangle - WWOF's luminance, exposure and post passes - then still covers pixel 0 (top-left rule).
++  // At scale s that edge lands s/2 host pixels in, on a host pixel boundary, so the first host column and row of each
++  // such pass stayed unwritten (2x: the 1x1 exposure texel read 0 there, a white picture; post passes crept one host
++  // pixel per pass). Moving such viewports back so the edge sits half a *host* pixel in (on a host centre) covers just
++  // the host pixels of the guest pixels 1x covers. Nothing changes at 1x. BOTS_GFX_SCALED_HALF_PIXEL=guest keeps the
++  // SDK's placement; BOTS_GFX_SCALED_HALF_PIXEL=log also logs the first small-target viewports.
++  static const int half_pixel_mode = [] {
++    const char* v = std::getenv("BOTS_GFX_SCALED_HALF_PIXEL");
++    if (v && std::strcmp(v, "guest") == 0) return 0;
++    if (v && std::strcmp(v, "log") == 0) return 2;
++    return 1;
++  }();
++  if (scale_ != 1.0f && half_pixel_mode) {
++    const auto vte_h = regs.Get<reg::PA_CL_VTE_CNTL>();
++    const bool clip_off = regs.Get<reg::PA_CL_CLIP_CNTL>().clip_disable;
++    const bool d3d_center = regs.Get<reg::PA_SU_VTX_CNTL>().pix_center == xe::PixelCenter::kD3DZero;
++    // As the SDK's GetHostViewportInfo with its half_pixel_offset default (on).
++    const float add = d3d_center ? 0.5f : 0.0f;
++    const bool en_scale[2] = {bool(vte_h.vport_x_scale_ena), bool(vte_h.vport_y_scale_ena)};
++    const bool en_offset[2] = {bool(vte_h.vport_x_offset_ena), bool(vte_h.vport_y_offset_ena)};
++    const uint32_t scale_reg[2] = {rg::XE_GPU_REG_PA_CL_VPORT_XSCALE, rg::XE_GPU_REG_PA_CL_VPORT_YSCALE};
++    const uint32_t offset_reg[2] = {rg::XE_GPU_REG_PA_CL_VPORT_XOFFSET, rg::XE_GPU_REG_PA_CL_VPORT_YOFFSET};
++    const uint32_t samples[2] = {samples_x, samples_y};
++    float origin[2];
++    bool moved[2] = {};
++    for (int i = 0; i < 2; ++i) {
++      const float sc_i = en_scale[i] ? regs.Get<float>(scale_reg[i]) : 1.0f;
++      const float off_i = en_offset[i] ? regs.Get<float>(offset_reg[i]) : 0.0f;
++      origin[i] = off_i + add - (clip_off ? 0.0f : std::abs(sc_i));
++      const float frac = origin[i] - std::floor(origin[i]);
++      if (std::abs(frac - 0.5f) < (1.0f / 64.0f) && viewport.xy_extent[i]) {
++        // Lands the edge 7/16 of a host pixel in: on the host centre's near side, so float rounding can't lose it.
++        // In NDC of the host viewport as drawn (Host()-rounded edges below: 1 guest pixel is 2 host at 1.5x).
++        const float guest_extent = float(viewport.xy_extent[i]) / float(samples[i]);
++        const float host_extent = float(Host(viewport.xy_offset[i] + viewport.xy_extent[i]) - Host(viewport.xy_offset[i]));
++        if (host_extent > 0.0f) viewport.ndc_offset[i] -= 1.0f / guest_extent - (7.0f / 8.0f) / host_extent;
++        moved[i] = true;
++      }
++    }
++    // BOTS_GFX_NDC_NUDGE=n (diagnostic): moves every draw by n host pixels right and down at render scale.
++    static const float nudge = [] {
++      const char* v = std::getenv("BOTS_GFX_NDC_NUDGE");
++      return v ? float(std::atof(v)) : 0.0f;
++    }();
++    if (nudge != 0.0f) {
++      for (int i = 0; i < 2; ++i) {
++        const float host_extent = float(Host(viewport.xy_offset[i] + viewport.xy_extent[i]) - Host(viewport.xy_offset[i]));
++        if (host_extent > 0.0f) viewport.ndc_offset[i] += nudge * 2.0f / host_extent;
++      }
++    }
++    static int logged = 0;
++    if (half_pixel_mode == 2 && logged < 40 && viewport.xy_extent[0] <= 320 * samples_x) {
++      ++logged;
++      REXLOG_INFO("half-pixel: vp {}x{} clip_off {} pix_center_d3d {} origin {:.3f},{:.3f} moved {},{}",
++                  viewport.xy_extent[0], viewport.xy_extent[1], clip_off, d3d_center, origin[0], origin[1],
++                  moved[0], moved[1]);
++    }
++  }
+   Translator::SystemConstants sc;
+   std::memset(&sc, 0, sizeof(sc));
+   if (scale_ != 1.0f) sc.textures_resolution_scaled = textures_resolution_scaled;
+@@ -2278,6 +2338,16 @@ void Renderer::IssueDraw(const rg::RegisterFile& regs, const ShaderLoad& vs, con
+     vp.width = float(Host(viewport.xy_offset[0] + viewport.xy_extent[0]) - x0);
+     vp.height = float(Host(viewport.xy_offset[1] + viewport.xy_extent[1]) - y0);
+   }
++  if (scale_ != 1.0f && half_pixel_mode == 2 && viewport.xy_extent[0] <= 70 * samples_x) {
++    static int vp_logged = 0;
++    if (vp_logged < 24) {
++      ++vp_logged;
++      REXLOG_INFO("half-pixel host: vp {},{} {}x{} scissor {},{} {}x{} ndc scale {:.4f},{:.4f} offset {:.4f},{:.4f}",
++                  vp.x, vp.y, vp.width, vp.height, scissor_rect.offset.x, scissor_rect.offset.y,
++                  scissor_rect.extent.width, scissor_rect.extent.height, viewport.ndc_scale[0], viewport.ndc_scale[1],
++                  viewport.ndc_offset[0], viewport.ndc_offset[1]);
++    }
++  }
+   // BOTS_DEBUG_PIXEL_FRACTION=f (0 < f < 1): draws shade only the top-left f x f of their scissor - a wrong picture,
+   // for measuring how much of a frame's GPU time is per-pixel (what a lower render resolution could save).
+   static const float pixel_fraction = [] {

@@ -1,0 +1,29 @@
+# Manual function starts and settings for default.xex (wanted_xbox360_public.exe): addresses the analyzer doesn't find
+# on its own. Add more here from codegen "Unresolved" messages and from runtime crashes ("call to unregistered
+# function") that point at code reached through a function pointer. After any change here: run codegen by hand
+# before building.
+
+# XDK CRT setjmp/longjmp, found 3 Dec 2026 (same code as Blood Stone's 0x82B15EC0 / 0x82B16190 and QoS's). setjmp
+# starts with the hook check (lis r4,0x82D8; lwz r0,0x6B04(r4); cmpwi; mtctr; bnectr), then mflr/mfcr and the
+# f14-f31 / r13-r31 / v0-v127 stores into the jmp_buf at r3, LR at +308, CR at +304, r1 at +144, returns 0. longjmp
+# copies r3 to r7 and restores the same layout (lfd f14,0(r7) at 0x829B715C). Codegen replaces calls to them with
+# host ppc_setjmp/ppc_longjmp. WWOF's Lua 5.1 raises every script error with longjmp.
+setjmp_address = 0x829B6810
+longjmp_address = 0x829B7120
+
+[functions]
+# setjmp has no .pdata entry (it follows another function's code at 0x829B6800); longjmp does.
+0x829B6810 = { name = "sub_829B6810" }
+
+# First codegen run (3 Dec 16:52): "UnresolvedCall ... target not in any function". Leaf functions with no .pdata
+# entry, placed right after another function's end, reached only as tail calls (b).
+0x82783828 = { name = "sub_82783828" }  # if (r3) *r3 = 1; if (r4) *r4 = 0; from 0x8277D7F4 / 0x8277D808
+0x82783850 = { name = "sub_82783850" }  # lis/addi r3 = 0x82D7E264; blr (same gap, after 0x82783828)
+0x82768BF0 = { name = "sub_82768BF0" }  # float distance between two vec3s (fsqrts), compared to a constant; from 0x829E8158
+0x82B6D400 = { name = "sub_82B6D400" }  # wcscpy (lhzu/sthu loop); from 0x829D4D30
+0x82B6D420 = { name = "sub_82B6D420" }  # zeroes 5 words at r3; blr (same gap, after 0x82B6D400)
+
+# Second codegen run (3 Dec 17:00, after the first gap scan): tail calls from this-adjust thunks the scan added
+# (row 0x8279AD48-0x8279AD84) into code with no .pdata entry.
+0x8279A948 = { name = "sub_8279A948" }  # addi r3,r3,4; b (thunk, after 0x8279A940's); from 0x8279AD6C
+0x82790658 = { name = "sub_82790658" }  # *r4 = *(r3+12); return 0; from 0x8279AD64

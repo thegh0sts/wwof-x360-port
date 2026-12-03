@@ -1,0 +1,29 @@
+# bloodstone (1 Dec 2026): a tiled resolve only joins a taller texture when it runs to that texture's end.
+#
+# Fixes the band across the middle of the screen: strips 1 and 2 of the scene depth were resolved into an
+# unrelated 1280x1280 depth texture at a lower address instead of the 1280x720 scene depth texture.
+
+diff --git a/src/gfx/vk/renderer.cpp b/src/gfx/vk/renderer.cpp
+index 295454f..2b88a2a 100644
+--- a/src/gfx/vk/renderer.cpp
++++ b/src/gfx/vk/renderer.cpp
+@@ -1612,7 +1612,18 @@ uint32_t Renderer::TiledResolveBase(uint32_t address, uint32_t format, uint32_t
+     const uint32_t delta = address - base;
+     if (delta % tile_bytes || delta / tile_bytes >= tiles_x * key_tiles_y) continue;
+     const uint32_t tile = delta / tile_bytes;
+-    if (key_height != height && (tile % tiles_x || tile / tiles_x + tiles_y > key_tiles_y)) continue;
++    // bloodstone: a taller texture only takes the copy when the copy runs exactly to its end, as 007's atlas copies
++    // do. Blood Stone resolves each strip of its scene depth (1280x256 / 208, destination 1280x720) 256 rows apart
++    // into memory that also holds a 1280x1280 depth texture resolved earlier in the frame; "fits inside" sent strips
++    // 1 and 2 into that texture, so the scene depth texture kept stale rows 0-511 and the water drawn after the
++    // depth restore covered the deck in a band across the middle of the screen. BOTS_GFX_TILED_ATLAS_FIT=1: the old rule.
++    static const bool atlas_fit = [] {
++      const char* v = std::getenv("BOTS_GFX_TILED_ATLAS_FIT");
++      return v && *v == '1';
++    }();
++    if (key_height != height &&
++        (tile % tiles_x || (atlas_fit ? tile / tiles_x + tiles_y > key_tiles_y : tile / tiles_x + tiles_y != key_tiles_y)))
++      continue;
+     offset = {int32_t(Host((tile % tiles_x) * 32)), int32_t(Host((tile / tiles_x) * 32))};
+     best = base;
+     if (base_width) *base_width = key_width;

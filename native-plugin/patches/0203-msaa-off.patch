@@ -1,0 +1,24 @@
+# bloodstone (1 Dec 2026): BOTS_GFX_MSAA_OFF=1 renders the game's 4x MSAA surfaces at 1x.
+
+diff --git a/src/gfx/vk/renderer.cpp b/src/gfx/vk/renderer.cpp
+index 295454f..0fb9147 100644
+--- a/src/gfx/vk/renderer.cpp
++++ b/src/gfx/vk/renderer.cpp
+@@ -1532,6 +1532,17 @@ Renderer::Image* Renderer::Surface(const rg::RegisterFile& regs, bool depth, uin
+ }
+ 
+ void Renderer::SampleGrid(const rg::RegisterFile& regs, uint32_t& x, uint32_t& y) {
++  // bloodstone: BOTS_GFX_MSAA_OFF=1 draws MSAA surfaces at one host pixel per guest pixel, not supersampled: the
++  // game's 4x MSAA is dropped (its edges are left to the renderer's SMAA / FXAA). Every surface size, viewport,
++  // resolve and clear takes its sample grid from here.
++  static const bool msaa_off = [] {
++    const char* v = std::getenv("BOTS_GFX_MSAA_OFF");
++    return v && *v == '1';
++  }();
++  if (msaa_off) {
++    x = y = 1;
++    return;
++  }
+   const auto samples = regs.Get<rg::reg::RB_SURFACE_INFO>().msaa_samples;
+   x = samples >= xe::MsaaSamples::k4X ? 2 : 1;
+   y = samples >= xe::MsaaSamples::k2X ? 2 : 1;
