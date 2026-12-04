@@ -1,0 +1,64 @@
+wwof: vPos at a renderer's own render scale is floor(host) / scale (as Xenia's resolution scaling), not the pixel
+centre.
+
+SDK 0012 (from Eat Lead) gives each host pixel (floor(host) + 0.5) / scale - 0.5, so at 2x the first host pixel of
+guest pixel k sees k - 0.25. Wanted: Weapons of Fate's depth restore and light shaders choose the depth tile's half
+from vPos (frac(x / 80) >= 0.5 ? x - 40 : x + 40): that pixel chose the wrong half, one column in every 40 guest
+pixels (4 Dec 2026: bright lines in the light buffer 1C767000 at host x 320, 400, 480 ... at 2x; dark lines in lit
+fog; none at 1x). With floor(host) / scale every host pixel of guest pixel k has vPos in [k, k + 1).
+BOTS_GFX_VPOS_CENTRE=1 keeps 0012's centre mapping.
+
+diff --git a/src/graphics/pipeline/shader/spirv_translator.cpp b/src/graphics/pipeline/shader/spirv_translator.cpp
+index d330a54..7bf7877 100644
+--- a/src/graphics/pipeline/shader/spirv_translator.cpp
++++ b/src/graphics/pipeline/shader/spirv_translator.cpp
+@@ -26,6 +26,17 @@
+ #include <rex/math.h>
+ #include <rex/string/buffer.h>
+ 
++#include <cstdlib>
++
++// wwof (0040): BOTS_GFX_VPOS_CENTRE=1 keeps the pixel-centre vPos at a renderer's own render scale (SDK 0012).
++static bool VposCentre() {
++  static const bool centre = [] {
++    const char* v = std::getenv("BOTS_GFX_VPOS_CENTRE");
++    return v && *v && *v != '0';
++  }();
++  return centre;
++}
++
+ namespace rex::graphics {
+ 
+ SpirvShaderTranslator::Features::Features(bool all)
+@@ -3214,6 +3225,15 @@ void SpirvShaderTranslator::StartFragmentShaderInMain() {
+       param_gen_x = builder_->createNoContractionBinOp(
+           spv::OpFMul, type_float_, param_gen_x,
+           builder_->makeFloatConstant(1.0f / float(draw_resolution_scale_x_)));
++    } else if (features_.render_scale > 0.0f && features_.render_scale != 1.0f && !VposCentre()) {
++      // wwof (0040): floor(host) / scale, as Xenia's own resolution scaling above: every host pixel of guest pixel k
++      // gets a vPos in [k, k + 1), so shaders that make choices from vPos (Wanted's depth-tile half swap,
++      // frac(x / 80) >= 0.5 ? x - 40 : x + 40, in its depth restore and light shaders) pick what they pick at 1x.
++      // The centre mapping below gave the first host pixel of guest pixel k a vPos below k: at 2x one wrong column
++      // every 40 guest pixels (bright lines in the lights, dark ones in fog). BOTS_GFX_VPOS_CENTRE=1: the centre one.
++      param_gen_x = builder_->createNoContractionBinOp(
++          spv::OpFMul, type_float_, param_gen_x,
++          builder_->makeFloatConstant(1.0f / features_.render_scale));
+     } else if (features_.render_scale > 0.0f && features_.render_scale != 1.0f) {
+       // eatlead: a renderer drawing at a scale of its own (Features::render_scale, from Skullburglar's patch 0003;
+       // the native renderer's BOTS_GFX_RENDER_SCALE): max(0, (floor(host) + 0.5) / scale - 0.5), each host pixel
+@@ -3268,6 +3288,15 @@ void SpirvShaderTranslator::StartFragmentShaderInMain() {
+       param_gen_y = builder_->createNoContractionBinOp(
+           spv::OpFMul, type_float_, param_gen_y,
+           builder_->makeFloatConstant(1.0f / float(draw_resolution_scale_y_)));
++    } else if (features_.render_scale > 0.0f && features_.render_scale != 1.0f && !VposCentre()) {
++      // wwof (0040): floor(host) / scale, as Xenia's own resolution scaling above: every host pixel of guest pixel k
++      // gets a vPos in [k, k + 1), so shaders that make choices from vPos (Wanted's depth-tile half swap,
++      // frac(x / 80) >= 0.5 ? x - 40 : x + 40, in its depth restore and light shaders) pick what they pick at 1x.
++      // The centre mapping below gave the first host pixel of guest pixel k a vPos below k: at 2x one wrong column
++      // every 40 guest pixels (bright lines in the lights, dark ones in fog). BOTS_GFX_VPOS_CENTRE=1: the centre one.
++      param_gen_y = builder_->createNoContractionBinOp(
++          spv::OpFMul, type_float_, param_gen_y,
++          builder_->makeFloatConstant(1.0f / features_.render_scale));
+     } else if (features_.render_scale > 0.0f && features_.render_scale != 1.0f) {
+       // eatlead: a renderer drawing at a scale of its own (Features::render_scale, from Skullburglar's patch 0003;
+       // the native renderer's BOTS_GFX_RENDER_SCALE): max(0, (floor(host) + 0.5) / scale - 0.5), each host pixel

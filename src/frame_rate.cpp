@@ -1,14 +1,21 @@
-// wwof - frame rate option (--vsync_interval), read where the game reads its own dieselx.cfg.
+// wwof - frame rate (--frame_rate): 30, 60 (the console's), 90, 120 or uncapped.
 //
-// The engine reads `vsync_interval` from dieselx.cfg ([xbox] section, 1 on the disc) through its config's integer
-// getter sub_82550208 (r3 = config, r4 = std::string* key, r5 = default; returns the value), called from the render
-// device setup at 0x8229C5F8 (stored at +4 of its settings; `vsync_threshold` follows at +8). It is the number of
-// display refreshes per game frame: 1 = 60 FPS, 2 = 30 FPS, 0 = don't wait (uncapped; tested 3 Dec: runs uncapped,
-// nothing misbehaving seen yet). This overrides the value without touching the game's files:
-//   vsync_interval = -1  the game's own (dieselx.cfg), default
-//   vsync_interval = 0   uncapped
-//   vsync_interval = 1   60 FPS
-//   vsync_interval = 2   30 FPS
+// 1. The game's own wait. The engine reads `vsync_interval` from dieselx.cfg ([xbox] section, 1 on the disc) through
+//    its config's integer getter sub_82550208 (r3 = config, r4 = std::string* key, r5 = default; returns the value),
+//    called from the render device setup at 0x8229C5F8 (stored at +4 of its settings; `vsync_threshold` follows at
+//    +8). It is the number of display refreshes per game frame: 1 = 60 FPS, 2 = 30 FPS, 0 = don't wait (tested 3 Dec:
+//    runs uncapped, nothing misbehaving seen yet). This sets it without touching the game's files.
+// 2. A host frame limiter for the other rates (frame_pacing.cpp, from the Bourne port): the D3D Swap function
+//    sub_827D8390 (the only caller of the VdSwap import thunk 0x82BFEFCC, at 0x827D85F4; called from 0x827317C8 and
+//    0x827E196C) waits for each frame's deadline first.
+//
+//   frame_rate = 30   vsync_interval 2, no limiter
+//   frame_rate = 60   vsync_interval 1, no limiter (default: the console's rate)
+//   frame_rate = N    any other N > 0: vsync_interval 0, limiter at N (90, 120 in the launcher)
+//   frame_rate = 0    vsync_interval 0, no limiter (uncapped)
+//   frame_rate = -1   the game's own dieselx.cfg value, no limiter
+// --vsync_interval (0, 1, 2) still overrides the game's value by hand when set (-1 = from frame_rate); then the
+// limiter only runs when frame_rate asks for one.
 #include "generated/default/wwof_pch.h"
 
 #include <cstdint>
@@ -20,11 +27,17 @@
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
 
+#include "frame_pacing.h"
+
+REXCVAR_DEFINE_INT32(frame_rate, 60, "GPU",
+                     "Frame rate: 30, 60 (original), another limit such as 90 or 120, 0 = uncapped, -1 = the game's "
+                     "dieselx.cfg");
 REXCVAR_DEFINE_INT32(vsync_interval, -1, "GPU",
-                     "Frame rate: display refreshes per game frame (0 = uncapped, 1 = 60 FPS, 2 = 30 FPS, -1 = the "
-                     "game's dieselx.cfg)");
+                     "By hand: display refreshes per game frame (0 = don't wait, 1 = 60 FPS, 2 = 30 FPS); -1 = from "
+                     "frame_rate");
 
 REX_EXTERN(__imp__sub_82550208);
+REX_EXTERN(__imp__sub_827D8390);
 
 namespace {
 
@@ -43,14 +56,33 @@ std::string GuestString(uint32_t s) {
   return std::string(Mem()->TranslateVirtual<const char*>(text), size);
 }
 
+// The game's vsync_interval for --frame_rate (-1: leave the game's own).
+int32_t IntervalFor(int32_t fps) {
+  if (fps < 0) return -1;
+  if (fps == 30) return 2;
+  if (fps == 60) return 1;
+  return 0;
+}
+
+// The host limiter's rate: only for rates the game's own wait can't give.
+int32_t LimitFor(int32_t fps) { return (fps > 0 && fps != 30 && fps != 60) ? fps : 0; }
+
 }  // namespace
 
 REX_HOOK_RAW(sub_82550208) {
   const uint32_t key = ctx.r4.u32;
   __imp__sub_82550208(ctx, base);
-  const int32_t wanted = REXCVAR_GET(vsync_interval);
+  const int32_t by_hand = REXCVAR_GET(vsync_interval);
+  const int32_t wanted = by_hand >= 0 ? by_hand : IntervalFor(REXCVAR_GET(frame_rate));
   if (wanted < 0) return;
   if (GuestString(key) != "vsync_interval") return;
-  REXLOG_INFO("wwof: vsync_interval {} (dieselx.cfg has {})", wanted, int32_t(ctx.r3.u32));
+  REXLOG_INFO("wwof: frame_rate {}: vsync_interval {} (dieselx.cfg has {}), limiter {}", REXCVAR_GET(frame_rate),
+              wanted, int32_t(ctx.r3.u32), LimitFor(REXCVAR_GET(frame_rate)));
   ctx.r3.u64 = uint64_t(uint32_t(wanted));
+}
+
+// D3D Swap (calls VdSwap): the frame limiter first.
+REX_HOOK_RAW(sub_827D8390) {
+  wwof::pacing::BeforeSwap(LimitFor(REXCVAR_GET(frame_rate)));
+  __imp__sub_827D8390(ctx, base);
 }

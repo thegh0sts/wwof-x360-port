@@ -6,7 +6,7 @@ On Play it writes the launcher's settings into wwof.toml (beside wwof.exe) and s
 native renderer's environment settings. None of the game's files are changed.
 
 Settings are saved in %LOCALAPPDATA%\\WantedWeaponsOfFatePC\\settings.json.
-Adapted from the 007: Quantum of Solace port's launcher (thegh0sts/007-QOS-X360-PORT, 0.2.7), cut to one
+Adapted from the 007: Quantum of Solace port's launcher (thegh0sts/007-QOS-X360-PORT, 0.2.8), cut to one
 program, itself from the Eat Lead and The Bourne Conspiracy ports' launchers.
 """
 
@@ -14,6 +14,7 @@ import json
 import mmap
 import os
 import re
+import shutil
 import subprocess
 import threading
 import time
@@ -26,23 +27,24 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from tkinter import font as tkfont
 
+import editions
 import launcher_text
 import xex_achievements
 from launcher_text import tr, tr_label
 from wwof_installer import (ACCENT, ACCENT_HOVER, APP_NAME, BG, IS_WINDOWS, SlimScrollbar, clean_env, data_home, desktop_dir, dropdown, DIM,
                            exe_name, FG, LAUNCHER_HOME, ON_ACCENT, open_path, plugin_glob, TITLE_FONT, TITLE_TEXT,
-                           InstallView, install_info_path, make_root, start_game)
+                           InstallView, install_info_path, make_root, start_game, supported_editions)
 
 VERSION = "0.1.0"
 # The last launcher version that changed the game itself: installs built before it are asked to rebuild.
 GAME_VERSION = "0.1.0"
-RELEASES_API = "https://api.github.com/repos/thegh0sts/WWOF-X360-PORT/releases/latest"
-RELEASES_URL = "https://github.com/thegh0sts/WWOF-X360-PORT/releases/latest"
+RELEASES_API = "https://api.github.com/repos/thegh0sts/wwof-x360-port/releases/latest"
+RELEASES_URL = "https://github.com/thegh0sts/wwof-x360-port/releases/latest"
 # The release file "Download and update" fetches: the Windows launcher, or the Linux one (the GitHub workflow's
 # WantedWeaponsOfFate-linux-x86_64, one program like the .exe).
 UPDATE_ASSET = "WantedWeaponsOfFate.exe" if IS_WINDOWS else "WantedWeaponsOfFate-linux-x86_64"
 SETTINGS_PATH = LAUNCHER_HOME / "settings.json"
-PANEL = "#1a1b1e"
+PANEL = "#1c1813"
 
 TABS = ("Game files", "Display", "Graphics", "Audio", "Controls", "Saves", "Achievements", "Credits")
 # The Credits tab: (name, what it gave the port, website or None). Names aren't translated; the texts are.
@@ -55,9 +57,8 @@ CREDITS = [
     ("AMD FidelityFX", "FSR 1 upscaling and CAS sharpening.", "https://gpuopen.com"),
     ("Launcher", "Adapted from this author's 007: Quantum of Solace, Eat Lead and The Bourne Conspiracy ports.", None),
 ]
-# The game's language: the disc has one set of files (bundles\\), so the launcher doesn't offer a choice; the id is
-# what the achievement names are read in.
-LANGUAGES = {"English": 1}
+# The game's languages -> XLanguage ids (--user_language). Which of them a disc has: editions/<disc>/disc.json.
+LANGUAGES = {name: lang[2] for name, lang in editions.LANGUAGES.items()}  # game language -> XLanguage id
 
 RESOLUTIONS = ["Original (720p)", "1080p", "1440p", "4K"]
 RES_FLAG = {"1080p": "1080p", "1440p": "1440p", "4K": "4k"}
@@ -77,11 +78,11 @@ UPSCALING_EFFECT = {UPSCALING[1]: "fsr", UPSCALING[2]: "cas"}
 FXAA_MODE = {"FXAA": "1"}
 TEXTURE_FILTERING = ["Game's own", "Anisotropic 4x", "Anisotropic 8x", "Anisotropic 16x"]
 ANISOTROPY = {TEXTURE_FILTERING[1]: 4, TEXTURE_FILTERING[2]: 8, TEXTURE_FILTERING[3]: 16}
-# Frame rate (src/frame_rate.cpp: --vsync_interval, the game's own dieselx.cfg value overridden): the refreshes the
-# game waits for per frame. 60 is the console's; uncapped (0) ran without problems in a first test (3 Dec 2026);
-# 30 is there for slow PCs.
-FPS = ["60 (original)", "Uncapped", "30"]
-FPS_INTERVAL = {FPS[0]: 1, FPS[1]: 0, FPS[2]: 2}
+# Frame rate (src/frame_rate.cpp: --frame_rate), in this order (user, 3 Dec). 30 and 60 are the game's own wait for
+# the display (dieselx.cfg's vsync_interval 2 / 1; 60 is the console's); 90 and 120 are the host frame limiter with
+# no game wait (frame_pacing.cpp, from Bourne); Uncapped neither (ran without problems in a first test, 3 Dec 2026).
+FPS = ["30", "60 (original)", "90", "120", "Uncapped"]
+FPS_RATE = {FPS[0]: 30, FPS[1]: 60, FPS[2]: 90, FPS[3]: 120, FPS[4]: 0}
 FPS_COUNTER = ["Off", "FPS", "Detailed (frame times, GPU, CPU, memory)"]
 # Controls: controller only for now (keyboard and mouse need this game's own binds and mouse look, not written yet).
 # Render threads (Graphics tab): 1 = the renderer alone (original), 2 = plus the draw-recording thread (native patch
@@ -119,7 +120,7 @@ DEFAULTS = {
     # The native renderer's own brightness curve (wwof_app.h --brightness), on top of the game's slider: 100 = as
     # the game draws it.
     "brightness": 100,
-    "fps": FPS[0],
+    "fps": FPS[1],
     "vsync": True,
     "fps_counter": "Off",
     "hide_achievements": False,
@@ -129,8 +130,9 @@ DEFAULTS = {
     "close_on_play": True,
     # Renderer status lines every 10 s instead of every minute (BOTS_GFX_STATS_FRAMES, native 0122).
     "detailed_logs": False,
-    # The launcher's own language (launcher_text.py): "same" as the game's, or en / de / fr / es / it.
-    "launcher_language": "same",
+    # The launcher's own language (launcher_text.py): the game's, or English as a backup when the game isn't in
+    # English (launcher_language()). Older settings' "same" or another code fall back to the game's.
+    "launcher_language": "",
 }
 
 
@@ -191,7 +193,7 @@ def load_settings():
         pass
     for key, values in (("resolution", RESOLUTIONS), ("render_scale", SCALES), ("aa", AA), ("upscaling", UPSCALING),
                         ("texture_filtering", TEXTURE_FILTERING), ("fps", FPS), ("fps_counter", FPS_COUNTER),
-                        ("render_threads", RENDER_THREADS), ("language", list(LANGUAGES)),
+                        ("render_threads", RENDER_THREADS),
                         ("audio_buffer", AUDIO_BUFFER)):
         if s.get(key) not in values:
             s[key] = DEFAULTS[key]
@@ -218,16 +220,72 @@ def load_install():
     return None
 
 
-def save_install(exe, game, root=None):
-    """Remembers the install, and that this launcher's version built it ("version")."""
+def save_install(exe, game, root=None, edition_id=None):
+    """Remembers the install, its disc ("edition", editions/) and that this launcher's version built it ("version")."""
     LAUNCHER_HOME.mkdir(parents=True, exist_ok=True)
     info = {"exe": str(exe), "game": str(game), "root": str(root or Path(exe).parent), "version": VERSION}
+    if edition_id:
+        info["edition"] = edition_id
     install_info_path().write_text(json.dumps(info, indent=2), encoding="utf-8")
     return info
 
 
 def built_version(info):
     return (info or {}).get("version") or "0.0.0"
+
+
+def installer_start_language(s, info):
+    """The installer's language when it opens: a reinstall in the launcher's, a first install in Windows' language,
+    each only if the installer offers it (the supported discs' languages), else English."""
+    codes = editions.installer_codes(supported_editions())
+    edition = install_edition(info) if info else None
+    if edition and len(edition.languages) == 1:
+        return edition.codes[0]  # a one-language disc: always its language, whatever the launcher shows (user, 4 Dec)
+    for code in ((launcher_language(s, info),) if info else ()) + (launcher_text.system_language(),):
+        if code in codes and code in launcher_text.LANGUAGE_CODES:
+            return code
+    return "en"
+
+
+def install_edition(info):
+    """The installed game's disc (editions.Edition): saved by the installer, else read from its default.xex. None
+    for a game folder that isn't a supported disc (an install from before the disc check)."""
+    eds = supported_editions()
+    if info and info.get("edition"):
+        found = next((e for e in eds if e.id == info["edition"]), None)
+        if found:
+            return found
+    try:
+        xex = (Path(info["game"]) / "default.xex").read_bytes() if info else None
+    except (OSError, KeyError):
+        xex = None
+    return editions.identify(eds, xex).edition if xex else None
+
+
+def game_languages(info):
+    """The installed game's languages (English for an install of an unknown disc)."""
+    e = install_edition(info)
+    return e.languages if e else ["English"]
+
+
+def game_language(s, info):
+    """The game's language: the one chosen at install when the disc has several, else the disc's only one."""
+    langs = game_languages(info)
+    return s.get("language") if s.get("language") in langs else langs[0]
+
+
+def launcher_choices(s, info):
+    """The launcher's languages in its header: the game's language, with English as a backup when the game isn't in
+    English. A game in English: English alone (no buttons)."""
+    code = editions.language_code(game_language(s, info))
+    return [c for c in (code, "en") if c in launcher_text.LANGUAGE_CODES] if code != "en" else ["en"]
+
+
+def launcher_language(s, info):
+    """The launcher's language: the one picked in the header if the game's languages allow it, else the game's."""
+    choices = launcher_choices(s, info)
+    pick = s.get("launcher_language")
+    return pick if pick in choices else choices[0]
 
 
 # --------------------------------------------------------------------------
@@ -277,21 +335,81 @@ def user_data_dir(info) -> Path:
     return docs / "wwof"
 
 
-def backup_saves(info) -> Path:
+def install_summary(s, info) -> str:
+    """The Game files tab's line under the install's folder: which disc it was installed from and the game's language
+    (user, 4 Dec: helps with bug reports now that there are several discs). Empty for an unknown disc."""
+    edition = install_edition(info)
+    if not edition:
+        return ""
+    return "\n" + tr("Disc: {edition} (media ID {id})", edition=tr(edition.name), id=edition.media_id) + "\n" + \
+        tr("Game language: {language}", language=tr(game_language(s, info)))
+
+
+# Folders in the user data that aren't saves: a backup leaves them out and a restore leaves them alone.
+NOT_SAVES = ("cache", "backups")
+
+
+def backup_saves(info, suffix="") -> Path:
     """Zips the game's user data, leaving out caches and older backups, to <user data>\\backups."""
     root = user_data_dir(info)
     if not root.is_dir():
         raise OSError(f"{root} doesn't exist yet: start the game once first")
-    out = root / "backups" / time.strftime("saves-%Y%m%d-%H%M%S.zip")
+    out = root / "backups" / time.strftime(f"saves-%Y%m%d-%H%M%S{suffix}.zip")
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for path in root.rglob("*"):
             rel = path.relative_to(root)
-            if rel.parts and rel.parts[0] in ("cache", "backups"):
+            if rel.parts and rel.parts[0] in NOT_SAVES:
                 continue
             if path.is_file():
                 z.write(path, rel)
     return out
+
+
+def saves_backup_entries(path: Path):
+    """A backup's files, checked before anything is replaced: relative paths only, none under cache/ or backups/.
+    Raises ValueError for a zip that isn't a saves backup."""
+    with zipfile.ZipFile(path) as z:
+        names = [n for n in z.namelist() if not n.endswith("/")]
+    if not names:
+        raise ValueError("empty")
+    for n in names:
+        parts = Path(n.replace("\\", "/")).parts
+        if n.startswith(("/", "\\")) or ":" in n or ".." in parts or (parts and parts[0] in NOT_SAVES):
+            raise ValueError(n)
+    return names
+
+
+def restore_saves(info, backup: Path) -> Path:
+    """Puts a backup made by backup_saves back: the current saves are backed up first (..._before-restore.zip, the
+    returned path), then everything in the user data but cache/ and backups/ is replaced by the backup's files."""
+    root = user_data_dir(info)
+    saves_backup_entries(backup)
+    before = backup_saves(info, "_before-restore") if root.is_dir() else None
+    for child in list(root.iterdir()) if root.is_dir() else []:
+        if child.name in NOT_SAVES:
+            continue
+        if child.is_dir():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
+    with zipfile.ZipFile(backup) as z:
+        z.extractall(root)
+    return before
+
+
+def game_running(info) -> bool:
+    """wwof.exe of any install is running (a restore under a running game would be overwritten by it)."""
+    names = ("wwof.exe",) if IS_WINDOWS else ("wwof",)
+    try:
+        if IS_WINDOWS:
+            out = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, errors="replace",
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=10).stdout.lower()
+            return any(f'"{n}"' in out for n in names)
+        out = subprocess.run(["ps", "-eo", "comm="], capture_output=True, text=True, timeout=10).stdout.split()
+        return any(n in out for n in names)
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def save_display_name(header: Path):
@@ -404,7 +522,7 @@ def game_cvars(s, screen=None) -> dict:
     """The runtime settings (cvars) the launcher owns, with explicit values, defaults included, so a setting turned
     back to its default here also replaces an older value in the toml. Each is a setting this build has: the SDK's
     (display, input, audio), the app's (wwof_app.h: FPS counter, pop-ups, brightness) or the game hooks'
-    (src/frame_rate.cpp: vsync_interval)."""
+    (src/frame_rate.cpp: frame_rate)."""
     c = {}
     # Always explicit: the runtime's own default is fullscreen. --resolution (a preset) also sizes the window, so
     # it's used full screen only; windowed, the game's output size and the window size are set separately.
@@ -416,7 +534,8 @@ def game_cvars(s, screen=None) -> dict:
         c["video_mode_width"], c["video_mode_height"] = 1280, 720  # the runtime's defaults
     c["window_width"], c["window_height"] = (0, 0) if s["fullscreen"] else window_size(s, screen)
     # Frame rate (src/frame_rate.cpp) and the runtime's V-sync (the presenter waiting for the screen's refresh).
-    c["vsync_interval"] = FPS_INTERVAL.get(s.get("fps"), 1)
+    c["frame_rate"] = FPS_RATE.get(s.get("fps"), 60)
+    c["vsync_interval"] = -1  # by hand only: an older launcher's value would otherwise outrank frame_rate
     c["vsync"] = bool(s.get("vsync", True))
     counter = s.get("fps_counter", "Off")
     c["show_fps"] = counter != "Off"
@@ -425,6 +544,7 @@ def game_cvars(s, screen=None) -> dict:
     c["brightness"] = int(s.get("brightness", 100)) / 100  # the native renderer's last pass
     # FSR / CAS need FidelityFX, which only the Windows SDK has (tools/build_sdk.sh leaves it out on Linux).
     c["present_effect"] = UPSCALING_EFFECT.get(s.get("upscaling"), "bilinear") if IS_WINDOWS else "bilinear"
+    c["user_language"] = LANGUAGES.get(game_language(s, load_install()), 1)  # the disc's / the one chosen at install
     c["audio_maxqframes"] = AUDIO_FRAMES.get(s.get("audio_buffer"), 8)
     # Controls: an extra dead zone on both sticks (the SDK's, as a fraction; 0 leaves the game's own) and rumble.
     deadzone = int(s.get("deadzone", 0)) / 100
@@ -538,12 +658,13 @@ _DISPLAY_CVARS = ("fullscreen", "resolution", "video_mode_width", "video_mode_he
 LAUNCHER_CVARS = {
     "fullscreen": _DISPLAY_CVARS,
     "resolution": _DISPLAY_CVARS,
-    "fps": ("vsync_interval",),
+    "fps": ("frame_rate", "vsync_interval"),
     "vsync": ("vsync",),
     "fps_counter": ("show_fps", "show_fps_detail"),
     "hide_achievements": ("achievement_popups",),
     "brightness": ("brightness",),
     "upscaling": ("present_effect",),
+    "language": ("user_language",),
     "audio_buffer": ("audio_maxqframes",),
     "deadzone": ("left_stick_deadzone_percentage", "right_stick_deadzone_percentage"),
     "vibration": ("vibration",),
@@ -783,16 +904,18 @@ class SettingsView(tk.Frame):
         tk.Label(head, text=TITLE_TEXT, font=TITLE_FONT, fg=ACCENT, bg=BG).pack(side="left")
         tk.Label(head, text="PC PORT", font=("Segoe UI", 9), fg=DIM, bg=BG
                  ).pack(side="left", anchor="s", padx=(12, 0), pady=(0, 8))
-        choices = ["same"] + list(launcher_text.LANGUAGE_CODES)
-        current = self.s.get("launcher_language", "same")
-        self.vars["launcher_language"] = tk.StringVar(value=current if current in choices else "same")
-        # A toggle button group like the settings' (user, 29 Nov): Game (the game's language), then the codes.
-        names = [tr("Game")] + [c.upper() for c in launcher_text.LANGUAGE_CODES]
-        self._buttons(head, BG, names, lambda: choices.index(self.vars["launcher_language"].get()),
-                      lambda i: self._launcher_language(choices[i]), self.vars["launcher_language"],
-                      width=5).pack(side="right", anchor="s")
-        tk.Label(head, text=tr("Launcher language"), font=("Segoe UI", 9), fg=DIM, bg=BG
-                 ).pack(side="right", anchor="s", padx=(16, 6), pady=(0, 2))
+        # The game's language decides the launcher's; when it isn't English, English is offered as a backup for the
+        # launcher's text only (never the game's). A game in English shows no buttons (user, 4 Dec).
+        choices = launcher_choices(self.s, info)
+        self.s["language"] = game_language(self.s, info)
+        self.vars["launcher_language"] = tk.StringVar(value=launcher_language(self.s, info))
+        if len(choices) > 1:
+            names = [launcher_text.NATIVE_NAMES.get(c, c).upper() if c == "ja" else c.upper() for c in choices]
+            self._buttons(head, BG, names, lambda: choices.index(self.vars["launcher_language"].get()),
+                          lambda i: self._launcher_language(choices[i]), self.vars["launcher_language"],
+                          width=5).pack(side="right", anchor="s")
+            tk.Label(head, text=tr("Launcher language"), font=("Segoe UI", 9), fg=DIM, bg=BG
+                     ).pack(side="right", anchor="s", padx=(16, 6), pady=(0, 2))
         tk.Label(head, text=tr("Launcher {version}", version=VERSION), font=("Segoe UI", 9), fg=DIM, bg=BG
                  ).pack(side="right", anchor="s", pady=(0, 2))
         self.update_line = tk.Frame(self, bg=BG)
@@ -829,7 +952,7 @@ class SettingsView(tk.Frame):
         box = self._page("Game files")
         # The same two columns as the settings tabs: what each thing is on the left, its buttons on the right.
         setting_name(box, 0, "Install location")
-        note(box, 1, str(info['game']))
+        note(box, 1, str(info['game']) + install_summary(self.s, info))
         self._button_stack(box, 0, [(tr("Reinstall from a disc image..."), on_reinstall),
                                     (tr("Use a different install..."), on_locate)], pady=(2, 18))
         setting_name(box, 2, "Help")
@@ -858,16 +981,16 @@ class SettingsView(tk.Frame):
         self._choice(box, 2, "render_scale", "Render resolution (sharper, slower)", SCALES,
                      ["720p", "1080p", "1440p", "2160p"])
         note(box, 3, "The game draws at 720p; the render resolution is what the native renderer draws it at. "
-                     "Output resolution is the size of the picture on your screen. Higher render resolutions aren't "
-                     "tested in this game yet: go back to 720p if the lighting looks wrong.")
+                     "Output resolution is the size of the picture on your screen. Higher render resolutions are new "
+                     "in this game: report anything that looks wrong at them.")
         self._choice(box, 4, "aa", "Anti-aliasing", AA, ["Off", "SMAA", "FXAA"])
         if IS_WINDOWS:  # the Linux SDK is built without FidelityFX (tools/build_sdk.sh)
             self._choice(box, 5, "upscaling", "Upscaling", UPSCALING, ["Bilinear", "FSR 1", "CAS"])
             note(box, 6, "How the picture is scaled to your screen. FSR 1 upscales with sharper edges than bilinear: "
                          "best with a render resolution below the output (e.g. 1440p on a 4K screen).")
-        self._choice(box, 7, "fps", "Frame rate", FPS, ["60", "Uncapped", "30"])
-        note(box, 8, "60 is the original. Uncapped runs as fast as your PC and screen allow (with V-sync on, up to "
-                     "your screen's refresh rate); it's new, so report anything that runs too fast or too slow.")
+        self._choice(box, 7, "fps", "Frame rate", FPS, ["30", "60", "90", "120", "\u221e"])  # \u221e: uncapped (user, 4 Dec)
+        note(box, 8, "60 is the original. 90, 120 and \u221e (uncapped) are new: report anything that runs too fast "
+                     "or too slow. With V-sync on, the frame rate stays at or below your screen's refresh rate.")
         self._toggle(box, 9, "vsync", "V-sync")
         note(box, 10, "Off can smooth heavy scenes, with some tearing.")
         self._choice(box, 11, "fps_counter", "FPS counter", FPS_COUNTER, ["Off", "FPS", "Detailed"])
@@ -886,6 +1009,8 @@ class SettingsView(tk.Frame):
                         "missing.", n=auto_render_threads()))
 
         box = self._page("Audio")
+        # No game language setting: the disc decides it, or on the English/French disc the choice made in the
+        # installer (a reinstall changes it). User, 4 Dec.
         self._choice(box, 0, "audio_buffer", "Audio buffer", AUDIO_BUFFER)
         note(box, 1, "Raise if the sound crackles or cuts out: the game gets more time to prepare its sound. Each "
                      "step adds a little delay (Normal about 40 ms, Large 85 ms, Largest 170 ms).")
@@ -907,6 +1032,7 @@ class SettingsView(tk.Frame):
         self.saves_label.pack(fill="x", pady=(1, 0))
         self._button_stack(box, 0, [(tr("Open saves folder"), self.open_saves),
                                     (tr("Back up saves"), self.backup_saves),
+                                    (tr("Restore saves..."), self.restore_saves),
                                     (tr("Refresh"), self.refresh_saves)], pady=(2, 10))
         style = ttk.Style(self)
         style.configure("Saves.Treeview", background=BG, fieldbackground=BG, foreground=FG, rowheight=24,
@@ -952,7 +1078,7 @@ class SettingsView(tk.Frame):
         # Footer buttons sized to their text (user, 29 Nov: "Save settings" and "Defaults" were cut off in the
         # translations), not to a fixed width.
         tk.Button(foot, text=tr("Save settings"), padx=16, command=self.save, font=("Segoe UI", 12), bd=0, pady=8,
-                  fg=FG, bg="#232427", activebackground="#2c2d31", activeforeground=FG,
+                  fg=FG, bg="#251f19", activebackground="#30281f", activeforeground=FG,
                   highlightthickness=1, highlightbackground=ACCENT).pack(side="left", padx=(10, 0))
         tk.Button(foot, text=tr("Quit"), padx=16, command=self.quit_launcher, font=("Segoe UI", 12),
                   bd=0, pady=8).pack(side="left", padx=10)
@@ -1122,13 +1248,13 @@ class SettingsView(tk.Frame):
     def _button(self, parent, bg, text, cmd):
         """A button in the toggle-button-group style (an unlit button of a group): dark, thin grey border, gold focus
         outline. Click, or Space/Return when it has focus."""
-        holder = tk.Frame(parent, bg="#4a505a", padx=1, pady=1, highlightthickness=1, highlightbackground=bg,
+        holder = tk.Frame(parent, bg="#5a4b3a", padx=1, pady=1, highlightthickness=1, highlightbackground=bg,
                           highlightcolor=ACCENT_HOVER, takefocus=1)
-        face = tk.Label(holder, text=text, font=("Segoe UI", 9), bg="#2a2d35", fg=FG, width=1, pady=2,
+        face = tk.Label(holder, text=text, font=("Segoe UI", 9), bg="#2b241d", fg=FG, width=1, pady=2,
                         cursor="hand2")
         face.pack(fill="x")
-        face.bind("<Enter>", lambda _: face.config(bg="#353a43"))
-        face.bind("<Leave>", lambda _: face.config(bg="#2a2d35"))
+        face.bind("<Enter>", lambda _: face.config(bg="#3a3026"))
+        face.bind("<Leave>", lambda _: face.config(bg="#2b241d"))
         face.bind("<ButtonRelease-1>", lambda _: (cmd(), "break")[1])
         for key in ("<space>", "<Return>"):
             holder.bind(key, lambda _: (cmd(), "break")[1])
@@ -1157,7 +1283,7 @@ class SettingsView(tk.Frame):
 
         def draw(*_):
             on_now = bool(v.get()) != invert
-            track = ACCENT if on_now else "#3a3f46"
+            track = ACCENT if on_now else "#40362b"
             switch.delete("all")
             switch.create_oval(1, 1, 21, 21, fill=track, outline=track)
             switch.create_oval(23, 1, 43, 21, fill=track, outline=track)
@@ -1182,7 +1308,7 @@ class SettingsView(tk.Frame):
         """A toggle button group: joined buttons, one per label, the current one lit (user, 27 Nov). current() gives
         the lit button's index, choose(i) picks one; redrawn whenever var changes. Click a button, or Left/Right when
         the group has focus (Space moves to the next one)."""
-        holder = tk.Frame(parent, bg="#4a505a", padx=1, pady=1, highlightthickness=1, highlightbackground=bg,
+        holder = tk.Frame(parent, bg="#5a4b3a", padx=1, pady=1, highlightthickness=1, highlightbackground=bg,
                           highlightcolor=ACCENT_HOVER, takefocus=1)
         buttons = []
         for i, label in enumerate(labels):
@@ -1196,7 +1322,7 @@ class SettingsView(tk.Frame):
         def draw(*_):
             lit = current()
             for i, b in enumerate(buttons):
-                b.config(bg=ACCENT if i == lit else "#2a2d35", fg=ON_ACCENT if i == lit else DIM)
+                b.config(bg=ACCENT if i == lit else "#2b241d", fg=ON_ACCENT if i == lit else DIM)
 
         def pick(i):
             choose(max(0, min(len(buttons) - 1, i)))
@@ -1205,7 +1331,7 @@ class SettingsView(tk.Frame):
 
         def hover(i, entering):
             if i != current():
-                buttons[i].config(bg="#353a43" if entering else "#2a2d35")
+                buttons[i].config(bg="#3a3026" if entering else "#2b241d")
 
         for i, b in enumerate(buttons):
             b.bind("<Button-1>", lambda _, i=i: pick(i))
@@ -1265,7 +1391,7 @@ class SettingsView(tk.Frame):
         setting_name(box, row, text, pady=0)
         self.name_cells[key] = box.setting_cells[row]
         tk.Scale(box, variable=v, from_=lo, to=hi, resolution=step, orient="horizontal", length=120,
-                 bg=PANEL, fg=FG, troughcolor="#2a2d35", highlightthickness=0, bd=0, activebackground=ACCENT
+                 bg=PANEL, fg=FG, troughcolor="#2b241d", highlightthickness=0, bd=0, activebackground=ACCENT
                  ).grid(row=row, column=1, sticky="ew")  # as wide as the column, like the button groups
 
     def _launcher_language(self, choice):
@@ -1285,13 +1411,6 @@ class SettingsView(tk.Frame):
         self.saved = json.dumps(saved, sort_keys=True, default=str)
         if self.on_language:
             self.after_idle(self.on_language, self.collect(), self.saved)
-
-    def _game_language_changed(self):
-        if self.vars["launcher_language"].get() == "same" and self.on_language \
-                and launcher_text.resolve("same", self.vars["language"].get()) != launcher_text.language():
-            self.after_idle(self.on_language, self.collect(), self.saved)
-        elif hasattr(self, "achievements_box"):
-            self.refresh_achievements()
 
     # actions --------------------------------------------------------------
     def collect(self):
@@ -1471,14 +1590,44 @@ class SettingsView(tk.Frame):
         except (OSError, zipfile.BadZipFile) as e:
             messagebox.showerror(tr("Back up saves"), tr("Couldn't back up the saves: {error}", error=e))
             return
-        messagebox.showinfo(tr("Back up saves"), tr("Saved {file} to {folder}.\n\nTo restore it, close the game and "
-                                                    "unzip it into {saves folder}, replacing the files there.")
-                            .replace("{file}", out.name).replace("{folder}", str(out.parent))
-                            .replace("{saves folder}", str(out.parent.parent)))
+        messagebox.showinfo(tr("Back up saves"), tr("Saved {file} to {folder}.\n\nTo put it back, use Restore saves... "
+                                                    "on this tab.", file=out.name, folder=out.parent))
         try:
             open_path(out.parent)
         except OSError:
             pass
+
+    def restore_saves(self):
+        """Restore saves... (user, 4 Dec): pick a backup, confirm, and it replaces the saves; the current ones are
+        backed up first, so a restore can itself be undone."""
+        title = tr("Restore saves")
+        if game_running(self.info):
+            messagebox.showerror(title, tr("Close the game first: it's still running."))
+            return
+        folder = user_data_dir(self.info) / "backups"
+        path = filedialog.askopenfilename(title=tr("Choose a saves backup"),
+                                          initialdir=str(folder) if folder.is_dir() else None,
+                                          filetypes=[(tr("Saves backups"), "*.zip"), (tr("All files"), "*.*")])
+        if not path:
+            return
+        backup = Path(path)
+        try:
+            saves_backup_entries(backup)
+        except (OSError, ValueError, zipfile.BadZipFile):
+            messagebox.showerror(title, tr("{file} isn't a saves backup made by the launcher.", file=backup.name))
+            return
+        if not messagebox.askyesno(title, tr("Replace your saves with the backup {file}?\n\nYour current saves are "
+                                             "backed up first, so you can go back to them.", file=backup.name)):
+            return
+        try:
+            before = restore_saves(self.info, backup)
+        except (OSError, ValueError, zipfile.BadZipFile) as e:
+            messagebox.showerror(title, tr("Couldn't restore the saves: {error}", error=e))
+            self.refresh_saves()
+            return
+        self.refresh_saves()
+        messagebox.showinfo(title, tr("Restored {file}.", file=backup.name) + (
+            "\n\n" + tr("Your saves from before are in {backup}.", backup=before) if before else ""))
 
     def refresh_saves(self):
         root = user_data_dir(self.info)
@@ -1527,7 +1676,7 @@ class SettingsView(tk.Frame):
         for child in box.winfo_children():
             child.destroy()
         try:
-            items = load_achievements(self.info, LANGUAGES.get(self.vars["language"].get(), 1))
+            items = load_achievements(self.info, LANGUAGES.get(game_language(self.s, self.info), 1))
         except (OSError, ValueError, KeyError) as e:
             tk.Label(box, text=tr("Couldn't read the achievements: {error}", error=e), font=("Segoe UI", 10), fg=FG,
                      bg=PANEL).pack(anchor="w")
@@ -1690,9 +1839,8 @@ class Launcher:
         self.root.resizable(False, False)
         self.view = None
         s = load_settings()
-        launcher_text.set_language(launcher_text.resolve(s.get("launcher_language", "same"),
-                                                         s.get("language") if load_install() else None))
         info = load_install()
+        launcher_text.set_language(launcher_language(s, info) if info else installer_start_language(s, None))
         if info:
             self.show_settings(info)
         else:
@@ -1711,17 +1859,20 @@ class Launcher:
                                 saved=saved))
 
     def _relabel(self, info, s, saved):
-        launcher_text.set_language(launcher_text.resolve(s.get("launcher_language", "same"), s.get("language")))
+        launcher_text.set_language(launcher_language(s, info))
         self.show_settings(info, settings=s, saved=saved)
 
-    def show_install(self, first_time=False, iso="", folder=None):
+    def show_install(self, first_time=False, iso="", folder=None, language=None, game_language=None):
         info = load_install()
         default = Path(info["root"]) if info and info.get("root") else None
         back = None if first_time else (lambda: self.show_settings(load_install()))
+        language = language or installer_start_language(load_settings(), info)
+        iso = iso or (load_settings().get("last_source", "") if info else "")  # a reinstall: the disc used last
+        launcher_text.set_language(language)
         view = InstallView(self.root, on_installed=self.installed, on_back=back, default_dir=default,
-                           on_language=lambda choice, iso, folder: self._relabel_install(first_time, choice, iso,
-                                                                                         folder),
-                           language_choice=load_settings().get("launcher_language", "same"), iso=iso)
+                           on_language=lambda code, iso, folder, game: self.show_install(
+                               first_time, iso=iso, folder=folder, language=code, game_language=game),
+                           language_choice=language, iso=iso, game_language=game_language)
         if folder:
             view.dir_var.set(folder)
         if first_time:
@@ -1729,19 +1880,27 @@ class Launcher:
                         ).pack(anchor="w", padx=28, pady=(8, 0))
         self._swap(view)
 
-    def _relabel_install(self, first_time, choice, iso, folder):
+    def installed(self, exe, game, root, edition_id=None, game_language_=None):
+        """After an install: the game's language is the one chosen (or the disc's), and the launcher starts in it,
+        unless the same disc and language were installed before (a reinstall keeps the launcher's language)."""
+        before = load_install()
+        same = before and before.get("edition") == edition_id
+        source = self.view.iso_var.get() if isinstance(self.view, InstallView) else ""
+        info = save_install(exe, game, root, edition_id)
         s = load_settings()
-        s["launcher_language"] = choice
+        if game_language_:
+            same = same and s.get("language") == game_language_
+            s["language"] = game_language_
+        if not same:
+            s["launcher_language"] = editions.language_code(game_language(s, info))
+        if source:
+            s["last_source"] = source
         try:
             save_settings(s)
         except OSError:
             pass
-        info = load_install()
-        launcher_text.set_language(launcher_text.resolve(choice, s.get("language") if info else None))
-        self.show_install(first_time, iso=iso, folder=folder)
-
-    def installed(self, exe, game, root):
-        self.show_settings(save_install(exe, game, root))
+        launcher_text.set_language(launcher_language(s, info))
+        self.show_settings(info)
 
     def locate(self):
         exe = filedialog.askopenfilename(title=tr("Locate wwof.exe"),

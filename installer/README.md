@@ -1,11 +1,14 @@
 # Launcher and installer
 
-`WantedWeaponsOfFate.exe` is a single program for players (adapted from the 007: Quantum of Solace port's 0.2.7
-launcher, cut to one program):
+`WantedWeaponsOfFate.exe` is a single program for players (the 007: Quantum of Solace port's 0.2.8
+launcher, its look and logic, cut to one program):
 
-- **Not installed yet:** shows the installer. The player picks their own Xbox 360 disc image (or a folder they already
-  extracted it into) and it builds the game on their PC: reads the ISO (or copies the folder), checks it's Wanted:
-  Weapons of Fate (title ID 575207DA, with `bundles\` and `LinearFile\`), finds or installs the C++ build tools,
+- **Not installed yet:** shows the installer, one screen in three steps (007's): the disc, the install location,
+  Install. The player picks their own Xbox 360 disc image (or a folder they already extracted it into); the installer
+  reads its `default.xex` and accepts it only if it's a supported disc (`editions/<disc>/disc.json` + `xex.sha256`:
+  media ID and the executable's SHA-256, `editions.py`). A disc with several languages gets a choice of the game's
+  language there (the installer's own language follows it). Then it builds the game on the PC: reads the ISO (or
+  copies the folder), finds or installs the C++ build tools,
   unpacks the ReXGlue SDK packed into it (with the native renderer), recompiles and builds `wwof.exe`, and creates a
   desktop shortcut to the launcher ("Wanted - Weapons of Fate", no colon in the file name).
 - **Installed:** the settings screen, **Save settings** and **Play**.
@@ -27,7 +30,8 @@ files) writes all of them again at the next Play.
 | Display | Render resolution | `BOTS_GFX_RENDER_SCALE` 1 / 1.5 / 2 / 3 (the game draws 1280×720; untested above 1) |
 | Display | Anti-aliasing | `BOTS_GFX_SMAA`, `BOTS_GFX_FXAA` |
 | Display | Upscaling: bilinear, AMD FSR 1, AMD CAS | `present_effect` |
-| Display | Frame rate 60 / Uncapped / 30 | `vsync_interval` 1 / 0 / 2 (`src/frame_rate.cpp`: overrides dieselx.cfg's) |
+| Display | Frame rate 30 / 60 / 90 / 120 / Uncapped | `frame_rate` 30 / 60 / 90 / 120 / 0 (`src/frame_rate.cpp`: the game's vsync_interval 2 / 1 for 30 / 60, else 0 with the host frame limiter `frame_pacing.cpp`; `vsync_interval = -1`) |
+| (install) | Game language | `user_language` 1 / 3 / 4 / 5 / 6 (English, German, French, Spanish, Italian: chosen in the installer; a reinstall changes it) |
 | Display | V-sync | `vsync` |
 | Display | FPS counter | `show_fps`, `show_fps_detail` |
 | Display | Achievement pop-ups | `achievement_popups` |
@@ -37,8 +41,8 @@ files) writes all of them again at the next Play.
 | Audio | Audio buffer | `audio_maxqframes` 8 / 16 / 32 |
 | Controls | Extra stick dead zone, vibration | `left/right_stick_deadzone_percentage`, `vibration` |
 
-Not offered yet: keyboard and mouse (needs this game's binds and mouse look), PlayStation button prompts, a game
-language (the disc has one set of files). Settings live in `%LOCALAPPDATA%\WantedWeaponsOfFatePC\settings.json`, the
+Not offered yet: keyboard and mouse (needs this game's binds and mouse look), PlayStation button prompts. The game
+language changes the text only: the voices are English on every disc. Settings live in `%LOCALAPPDATA%\WantedWeaponsOfFatePC\settings.json`, the
 install location in `launcher.json` beside it.
 
 ## Building

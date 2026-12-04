@@ -21,6 +21,7 @@ set(WWOF_SOURCES
     src/achievement_list.cpp
     src/bink_trace.cpp
     src/frame_rate.cpp
+    src/frame_pacing.cpp
 )
 
 if(WIN32)

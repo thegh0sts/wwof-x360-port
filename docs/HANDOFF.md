@@ -6,8 +6,48 @@ Blood Stone ports. Project name `wwof`. Folder `%USERPROFILE%\source\repos\wwof`
 **This file is how work resumes after a context reset:** update it (here and the project copy `wwof/HANDOFF.md`)
 whenever something is found, decided or changed, not only at the end of a session, and keep "Resume here" current.
 
-## Resume here (updated 2026-12-03 23:25)
+## Resume here (updated 2026-12-04 22:35)
 
+- **Launcher rebased on 007's current one (4 Dec ~21:55, user: "copy the launcher style and logic from qos"),
+  written to the PC, not built or run yet.** Base: PC `007qol\installer` (0.2.8, newer than GitHub's f089ff6).
+  Method: 3-way merge (git merge-file, base = 007 e3fc4f5, the version WWOF's copy was made from), 8 + 8 conflicts
+  resolved by hand; WWOF's cuts (multiplayer, cheats, DLC, aim assist, controls map...) and light blue look kept.
+  New from 007: one-screen installer in three sections (disc, location, Install), **disc editions**
+  (`installer/editions.py`, `editions/<disc>/disc.json` + `xex.sha256`; build_installer.bat copies `editions\` to
+  payload\project), the game language chosen in the installer for a multi-language disc (launcher writes
+  `user_language`), save restore, install summary on Game files. WWOF edition `editions/intl`: media ID 5C431162,
+  region 00FF00FF, default.xex SHA-256 a08716c9...a89c0, languages English/German/French/Spanish/Italian
+  (**text unverified in game**: test `user_language = 3`). Achievements "'language'" error gone (the new code reads
+  game_language(), not a removed setting). Files: installer\wwof_launcher.py 99,822, wwof_installer.py 103,481,
+  launcher_text.py 172,216, editions.py 4,274, build_installer.bat 4,143, README.md 5,204; editions\README.md,
+  intl\disc.json, intl\xex.sha256. Cloud check: compiles, no undefined names, stub-Tk test of editions /
+  game_language / game_cvars OK.
+- **Vertical lines at render scale: FIXED (user 22:35) by SDK patch `0040-vpos-floor-at-render-scale.patch`
+  (4,358 bytes; OWN_PATCHES wf40 in build_sdk.bat; SDK bundle `wwof4` in build_installer.bat).** Symptom (4K output,
+  1440p render; none at 1x): thin lines every 40 guest pixels of the 1120-wide lighting image (lit fog, walls).
+  Dumps at 2x: one-pixel columns at host x 320, 400, 480 ... in the light buffer 1C767000 (bright) and the
+  character mask 1BD2C000. Cause: SDK 0012 (from Eat Lead) gave host pixels vPos (floor(host)+0.5)/scale-0.5, so
+  the first host pixel of guest pixel k saw k-0.25; Wanted's depth-restore AND light shaders choose the depth tile's
+  half from vPos (frac(x/80) >= 0.5 ? x-40 : x+40), and that pixel chose the wrong half. 0040: vPos =
+  floor(host)/scale (Xenia's own resolution-scaling formula), so every host pixel of guest k is in [k, k+1).
+  `BOTS_GFX_VPOS_CENTRE=1` restores 0012's centre mapping. Native `0303-scaled-depth-restore-columns.patch` (a fix in
+  the colour -> depth transfer only; fixed the mask, not the lights) was **deleted** (user). SMAA is not involved
+  (lines already in 1C767000). Not SMAA; `BOTS_GFX_SCALED_HALF_PIXEL` / 0302 unchanged. **Lesson: bump SDK_BUNDLE
+  with every renderer/SDK patch change** (the launcher install at F:\Retail Games\WantedWeaponsOfFatePC had kept the
+  pre-0302 renderer, 7,068,160 bytes, because the bundle name hadn't changed).
+- **Launcher: "Uncapped" button shows "\u221e"** (21:51; setting value unchanged).
+- **Launcher colour theme from the game's key art (4 Dec 21:45, user's image):** accent = WANTED logo gold #dacb6d
+  (hover #f0e491, text on it #15110b), backgrounds warm near-black #110e0b / panels #1c1813, fields and buttons
+  #2b241d / hover #3a3026 / borders #5a4b3a, text #ede4d3, dim #a3967f, warnings = the mask's orange eyes #ea7431.
+  Replaces the light blue (all hex values in wwof_launcher.py 99,822 / wwof_installer.py 103,784; comment above
+  TITLE_TEXT). New icon.png / icon.ico: dark square, gold border, gold "WoF" (no game art). Preview made in the cloud.
+- **Frame rate 30 / 60 / 90 / 120 / Uncapped (to-do 1), written, not built:** `src/frame_rate.cpp` (4,044) now has
+  `--frame_rate` (default 60): 30 / 60 set the game's vsync_interval 2 / 1; any other N > 0 sets 0 and runs the host
+  limiter `src/frame_pacing.cpp/.h` (from Bourne, namespace wwof::pacing) from a hook on the **D3D Swap
+  sub_827D8390** (the only caller of the VdSwap thunk 0x82BFEFCC, at 0x827D85F4; called from 0x827317C8, 0x827E196C);
+  0 = uncapped; -1 = dieselx.cfg. `--vsync_interval` stays as a by-hand override (-1 = from frame_rate; the launcher
+  writes -1). CMakeLists lists src/frame_pacing.cpp (4,893 bytes). Launcher: FPS = 30, 60 (original), 90, 120,
+  Uncapped -> frame_rate 30/60/90/120/0.
 - **To-do list (user, 3 Dec 23:25), for a later session:**
   1. Launcher frame rate choices in this order: **30, 60, 90, 120, Uncapped**. Note: `vsync_interval` only gives
      refresh-rate divisions (0 / 1 / 2), so 90 and 120 need a real frame limiter (007 has a `frame_rate` cvar and
@@ -19,6 +59,12 @@ whenever something is found, decided or changed, not only at the end of a sessio
   4. Keyboard and mouse: check what the 360 build still has (the shared `mouse` / `keyboard` input layer).
   5. Launcher language options: offer only the languages the user's disc has (e.g. English + French only), read
      from the disc / game files at install.
+     **Found (4 Dec 20:05):** the XEX knows five languages, picked from the console language at 0x823E1A50:
+     XGetLanguage 1 English (also the default, e.g. for Japanese), 3 German, 4 French, 5 Spanish, 6 Italian (names at
+     0x8204D320-D340). context.xmb sets `core/language = english`. No per-language files outside the two bundles
+     (data\movies has one set of Bink cutscenes, data\sound and data\settings are empty), so which languages a disc
+     really has must be read from the bundles (quick.bundle 1.6 GB, stream.bundle 1.25 GB): not checked yet.
+     The launcher has `LANGUAGES = {"English": 1}` (no choice offered yet).
 - **Anti-aliasing (answered 23:20):** the 360 game has none: scene draws are 1 sample (the 4x-sample draws in the
   trace are clears), the 3D image and lighting are drawn at 1120x640 (`max_lighting_resolution_*` in dieselx.cfg)
   and stretched to 1280x720, and there is no AA setting. AA comes from us: SMAA / FXAA, render scale (supersampling).
