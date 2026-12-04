@@ -6,7 +6,51 @@ Blood Stone ports. Project name `wwof`. Folder `%USERPROFILE%\source\repos\wwof`
 **This file is how work resumes after a context reset:** update it (here and the project copy `wwof/HANDOFF.md`)
 whenever something is found, decided or changed, not only at the end of a session, and keep "Resume here" current.
 
-## Resume here (updated 2026-12-04 22:35)
+## Resume here (updated 2026-12-04 23:30)
+
+- **Menu flicker: FIXED by BOTS_GFX_INVALIDATION_PAGES=16, set as WWOF's default by `src/renderer_defaults.cpp`
+  (static initializer, _putenv_s unless already set; in CMakeLists). Written to the PC, not built yet (23:30).**
+  Symptom (some launches / after a few pause presses): pause and main menus flicker every 2-3 frames (background
+  black or an old frame; earlier also the menu without its background). **Hot pages / tracker memo / upload hoisting /
+  reload hash were NOT the cause** (the 23:09-23:17 A/B was spoiled: tests ran in the same window, switches carried
+  over; run 076 with hot pages + memo + hoist off and 077 with reload hash off both flickered). Draw trace while
+  flickering (23:18, BOTS_DRAW_TRACE_FRAMES=6): the menu background is a Bink video; each video frame the game
+  draws the YUV planes (two sets, e.g. 15674000 / 157DD000) into rt and resolves to **15254000** (1280x720), then
+  draws 15254000 as the background. Bad frames sample it as "tex" (guest memory, stale) instead of "rt". Cause: the
+  video's planes sit right after that image (155EC000); a CPU write there is widened by the SDK
+  (shared_memory.cpp MemoryInvalidationCallback) to its 256 KB block (64 pages) except over GPU-written pages, and the
+  native renderer never marks resolve destinations GPU-written (no RangeWrittenByGpu / MakeRangeValid(true) calls),
+  so the widened range reaches 15254000's image and ProcessInvalidations erases texture_at_ ("a resolve destination
+  the CPU wrote over"). Tests: =1 no flicker (23:26), **=16 no flicker (23:28)**; 007 measured =16 free, =1 unusable.
+  **Proper fix for later (all ports):** SDK method to set the gpu_written bits only + native call after each resolve
+  (sizes: tiled footprint), so widening never crosses a resolve image. =16 only makes it less likely (depends on
+  where the video buffers land). (An earlier conclusion that hot pages were the cause was wrong.)
+
+- **PlayStation prompts (to-do 3), written to the PC, not built or run yet (4 Dec 23:05).** Texture dump (texdump\,
+  ~330 files; decoded in the cloud: 8-in-16 swap, Xenos de-tile, BCn): **every button picture is one 1024x512 DXT5
+  sheet, `187246D05987AB94`** (A B X Y beads, LB RB LT RT, BACK, START, guide, sticks, D-pad; HUD hints and menus
+  use it), plus **seven 256x256 DXT5 tutorial pictures with an A or B bead drawn in** (cover moves 11ED1D5B52258AD2,
+  1FB05FEB32D81687, 34A874FDB13E6EBF, 40AE49CF494B6B7F, 48F7853AF8640D18, C6C3BDB16D99E0A6; knife takedown B
+  6CD6E3EDC200E56D). The text font (83357EEA1B876C04, 1024x1024) has no button glyphs. No renderer change needed:
+  the existing native 0014/0021/0022 `texture ... dxt5` + `draw` path paints over them. New/changed files:
+  `prompts/playstation.txt` (sheet: square/circle/cross/triangle, R1/L1, R2/L2, touch pad for BACK, OPTIONS for
+  START, cleared then fitted; sticks, D-pad, guide kept; tutorial beads drawn over without clear),
+  `prompts/ps_*.png` (11, our own art in the game's glossy-bead style), `tools/make_ps_buttons.py` (draws them,
+  Pillow + Arial Bold / DejaVu Sans Bold), `src/pad_prompts.cpp` (2,617; `--pad_prompts` auto/xbox/playstation,
+  sets `pad_prompts_active` from rex::input::ConnectedPadStyle; no keyboard mode yet), called each frame from the
+  Swap hook in `src/frame_rate.cpp` (4,217), CMakeLists (5,312: pad_prompts.cpp + target `wwof_prompts` copying
+  prompts\ beside wwof.exe), launcher (100,473: Controls > "Button prompts" Auto / Xbox / PlayStation -> pad_prompts;
+  new strings not translated yet), build_installer.bat (4,456: copies ..\prompts to payload\project). SDK_BUNDLE
+  unchanged (no SDK / renderer change). Preview of the painted sheets made in the cloud (looked right). **To test:**
+  log line "pad prompts: buttons shows PlayStation buttons (10 drawn)", menus, HUD hints, a cover tutorial, the knife
+  takedown; `--pad_prompts=playstation` with an Xbox pad forces it.
+  **Added 23:27 (second dump, texdump 23:12):** the two-hands grab tutorial `53A273AAF59FE6B0` (B -> glowing
+  circle, same rect as the knife) and the **in-text button font `1632F4D9E30A611B`** (1024x1024 DXT5; top rows X Y A B,
+  guide, BACK, START, then LB RT RB LT, sticks, D-pad; used in "Press X to skip"): square/triangle/cross/circle,
+  touch pad, options, L1/R2/R1/L2 drawn over (cleared). playstation.txt 2,878 bytes on the PC.
+  **Added 23:50 (texdump2, pop-up open):** pop-up A/B are separate 128x128 DXT5 pictures loaded only with a pop-up
+  (`6A048BE4BA9A7DE2` A, `DC5411D7A27A48E3` B): cross / circle fitted over 9-119, cleared. playstation.txt 3,265
+  bytes. Lesson: BOTS_GFX_DUMP_TEXTURES needs its folder to exist (no dump, no error otherwise).
 
 - **Launcher rebased on 007's current one (4 Dec ~21:55, user: "copy the launcher style and logic from qos"),
   written to the PC, not built or run yet.** Base: PC `007qol\installer` (0.2.8, newer than GitHub's f089ff6).
@@ -54,7 +98,7 @@ whenever something is found, decided or changed, not only at the end of a sessio
      its own limiter: look there), plus the gameplay-speed checks at those rates.
   2. Launcher Achievements tab error: **"couldn't read the achievements: 'language'"** (a KeyError on `language`,
      probably 007 launcher code expecting a language setting / key that was cut).
-  3. Find how the game puts its Xbox button glyphs on screen (font glyphs, textures or strings), so PlayStation
+  3. ~~Find how the game puts its Xbox button glyphs on screen~~ (done 4 Dec 23:05, see top) (font glyphs, textures or strings), so PlayStation
      prompts can be added (other ports: native `0014-pad-prompts` / `0098-keyboard-prompts` replace textures).
   4. Keyboard and mouse: check what the 360 build still has (the shared `mouse` / `keyboard` input layer).
   5. Launcher language options: offer only the languages the user's disc has (e.g. English + French only), read

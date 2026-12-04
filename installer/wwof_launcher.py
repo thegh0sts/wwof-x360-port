@@ -85,6 +85,10 @@ FPS = ["30", "60 (original)", "90", "120", "Uncapped"]
 FPS_RATE = {FPS[0]: 30, FPS[1]: 60, FPS[2]: 90, FPS[3]: 120, FPS[4]: 0}
 FPS_COUNTER = ["Off", "FPS", "Detailed (frame times, GPU, CPU, memory)"]
 # Controls: controller only for now (keyboard and mouse need this game's own binds and mouse look, not written yet).
+# Button prompts (src/pad_prompts.cpp --pad_prompts): Auto shows PlayStation buttons while a PlayStation pad is the
+# one connected (prompts/playstation.txt, our own pictures painted over the game's button sheet), Xbox otherwise.
+BUTTON_PROMPTS = ["Auto", "Xbox", "PlayStation"]
+PAD_PROMPTS = {"Auto": "auto", "Xbox": "xbox", "PlayStation": "playstation"}
 # Render threads (Graphics tab): 1 = the renderer alone (original), 2 = plus the draw-recording thread (native patch
 # 0093, BOTS_GFX_RECORD_THREAD), 3 = plus the texture worker (native patch 0099, BOTS_GFX_WORKER), 4 = plus the upload
 # worker (native patch 0103, BOTS_GFX_UPLOAD_WORKER). Each includes the ones before it. Auto (default, user 27 Nov)
@@ -127,6 +131,7 @@ DEFAULTS = {
     "language": "English",
     "deadzone": 0,
     "vibration": True,
+    "button_prompts": BUTTON_PROMPTS[0],
     "close_on_play": True,
     # Renderer status lines every 10 s instead of every minute (BOTS_GFX_STATS_FRAMES, native 0122).
     "detailed_logs": False,
@@ -551,6 +556,7 @@ def game_cvars(s, screen=None) -> dict:
     c["left_stick_deadzone_percentage"] = deadzone
     c["right_stick_deadzone_percentage"] = deadzone
     c["vibration"] = bool(s.get("vibration", True))
+    c["pad_prompts"] = PAD_PROMPTS.get(s.get("button_prompts"), "auto")
     return c
 
 
@@ -668,6 +674,7 @@ LAUNCHER_CVARS = {
     "audio_buffer": ("audio_maxqframes",),
     "deadzone": ("left_stick_deadzone_percentage", "right_stick_deadzone_percentage"),
     "vibration": ("vibration",),
+    "button_prompts": ("pad_prompts",),
 }
 # Launcher settings touched since the last Play (module level: kept when the window is drawn again in another
 # language), and whether "Use the launcher's settings" asked for all of them to be written at the next Play.
@@ -1021,8 +1028,9 @@ class SettingsView(tk.Frame):
         note(box, 2, "On top of the game's own; raise it if the camera or Wesley drifts on his own. 0: the game's "
                      "alone.")
         self._toggle(box, 3, "vibration", "Controller vibration")
-        note(box, 4, "Play with an Xbox or PlayStation controller (the game shows Xbox buttons). Keyboard and mouse "
-                     "come later.")
+        self._choice(box, 4, "button_prompts", "Button prompts", BUTTON_PROMPTS)
+        note(box, 5, "Auto: PlayStation buttons while a PlayStation controller is connected, Xbox buttons otherwise. "
+                     "Keyboard and mouse come later.")
 
         # The same two columns as Game files: what's there on the left, the buttons on the right.
         box = self._page("Saves", scroll=False)

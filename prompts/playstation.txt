@@ -1,0 +1,63 @@
+# PlayStation button pictures for Wanted: Weapons of Fate, read by the native renderer
+# (native-plugin/patches/0014, 0021, 0022) while --pad_prompts_active is 1 (src/pad_prompts.cpp).
+#   texture <name> <width> <height> <FNV-1a 64 of the game's texture, hex> dxt5
+#   draw <x0> <y0> <x1> <y1> <picture in prompts/, no .png> <fit|stretch> [clear]
+# The hashes are the first part of the file names a BOTS_GFX_DUMP_TEXTURES run writes (patch 0020; texdump, 4 Dec).
+# The pictures are our own art: tools/make_ps_buttons.py.
+
+# The button sheet (1024x512 DXT5): every button the menus, HUD and on-screen hints show, 94 px beads.
+# Xbox -> PlayStation: A cross, B circle, X square, Y triangle, LB/RB L1/R1, LT/RT L2/R2, START options, BACK touch pad.
+# Sticks, D-pad and the guide button stay as the game draws them.
+texture buttons 1024 512 187246D05987AB94 dxt5
+draw 7 121 101 215 ps_square fit clear
+draw 119 121 213 215 ps_circle fit clear
+draw 232 121 326 215 ps_cross fit clear
+draw 344 121 438 215 ps_triangle fit clear
+draw 4 13 204 96 ps_r1 fit clear
+draw 219 13 419 96 ps_l1 fit clear
+draw 464 118 541 219 ps_r2 fit clear
+draw 579 118 656 219 ps_l2 fit clear
+draw 451 17 545 106 ps_touchpad fit clear
+draw 697 19 794 106 ps_options fit clear
+
+# Tutorial pictures (256x256 DXT5): cover moves with an A bead drawn in, the knife takedown's B and the two-hands
+# grab's B. Our bead goes
+# over the game's (no clear, so the arrows behind it stay).
+texture tut_cover_left 256 256 11ED1D5B52258AD2 dxt5
+draw 192 106 249 163 ps_cross fit
+texture tut_cover_up 256 256 1FB05FEB32D81687 dxt5
+draw 146 162 211 227 ps_cross fit
+texture tut_cover_upleft 256 256 34A874FDB13E6EBF dxt5
+draw 130 149 188 207 ps_cross fit
+texture tut_cover_upright 256 256 40AE49CF494B6B7F dxt5
+draw 67 149 125 207 ps_cross fit
+texture tut_cover_right 256 256 48F7853AF8640D18 dxt5
+draw 7 107 65 165 ps_cross fit
+texture tut_cover_vault 256 256 C6C3BDB16D99E0A6 dxt5
+draw 101 172 160 231 ps_cross fit
+texture tut_takedown 256 256 6CD6E3EDC200E56D dxt5
+draw 94 146 166 218 ps_circle_glow fit
+texture tut_grab 256 256 53A273AAF59FE6B0 dxt5
+draw 94 146 166 218 ps_circle_glow fit
+
+# The second font (1024x1024 DXT5, texdump 4 Dec 23:12): its top rows hold the buttons drawn inside text ("Press X to
+# skip"), in the order X Y A B, guide, BACK, START, then LB RT RB LT, sticks and D-pad. Cells are the glyphs' alpha
+# boxes, 1 px margin; cleared, then fitted. Guide, sticks and D-pad stay.
+texture text_buttons 1024 1024 1632F4D9E30A611B dxt5
+draw 3 0 75 72 ps_square fit clear
+draw 86 0 158 72 ps_triangle fit clear
+draw 168 1 240 73 ps_cross fit clear
+draw 250 1 322 73 ps_circle fit clear
+draw 405 2 488 72 ps_touchpad fit clear
+draw 490 2 574 72 ps_options fit clear
+draw 7 93 75 123 ps_l1 fit clear
+draw 108 90 136 143 ps_r2 fit clear
+draw 170 93 238 123 ps_r1 fit clear
+draw 272 90 300 143 ps_l2 fit clear
+
+# Pop-up buttons (128x128 DXT5, loaded only with a pop-up such as "Back to main menu"; texdump2, 4 Dec 23:47):
+# the A and B beads on their own. Bead 11-117 (alpha > 128); our bead fitted over the whole picture, cleared.
+texture popup_a 128 128 6A048BE4BA9A7DE2 dxt5
+draw 9 9 119 119 ps_cross fit clear
+texture popup_b 128 128 DC5411D7A27A48E3 dxt5
+draw 9 9 119 119 ps_circle fit clear

@@ -36,6 +36,8 @@ mkdir payload\licenses
 copy /y ..\licenses\*.txt payload\licenses\ >nul || goto :missing
 rem The supported discs and their languages (installer\editions.py; from 007 0.2.8).
 xcopy /e /i /q /y ..\editions payload\project\editions >nul || goto :missing
+rem The PlayStation button pictures (prompts\playstation.txt; CMake copies them beside wwof.exe).
+xcopy /e /i /q /y ..\prompts payload\project\prompts >nul || goto :missing
 
 rem A ready-made SDK bundle (SDK_ZIP: the path of a zip named like SDK_BUNDLE, as GitHub's build downloads
 rem from the "sdk" release) is used as it is instead of zipping an SDK folder.

@@ -39,6 +39,10 @@ REXCVAR_DEFINE_INT32(vsync_interval, -1, "GPU",
 REX_EXTERN(__imp__sub_82550208);
 REX_EXTERN(__imp__sub_827D8390);
 
+namespace wwof::pad_prompts {
+void Update();  // pad_prompts.cpp: which button pictures the renderer shows
+}  // namespace wwof::pad_prompts
+
 namespace {
 
 rex::memory::Memory* Mem() { return rex::system::kernel_state()->memory(); }
@@ -83,6 +87,7 @@ REX_HOOK_RAW(sub_82550208) {
 
 // D3D Swap (calls VdSwap): the frame limiter first.
 REX_HOOK_RAW(sub_827D8390) {
+  wwof::pad_prompts::Update();
   wwof::pacing::BeforeSwap(LimitFor(REXCVAR_GET(frame_rate)));
   __imp__sub_827D8390(ctx, base);
 }
