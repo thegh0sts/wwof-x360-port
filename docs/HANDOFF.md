@@ -6,9 +6,24 @@ Blood Stone ports. Project name `wwof`. Folder `%USERPROFILE%\source\repos\wwof`
 **This file is how work resumes after a context reset:** update it (here and the project copy `wwof/HANDOFF.md`)
 whenever something is found, decided or changed, not only at the end of a session, and keep "Resume here" current.
 
-## Resume here (updated 2026-12-06)
+## Resume here (updated 2026-12-06 07:40)
 
-### Tomorrow first: the black main menu (about 1 launch in 5), diagnostic patch 0307 ready to build
+### Black main menu: FIXED by SDK `0041-invalidate-physical-commit.patch` (user 07:34: 0 black of 10, no STALE pages)
+
+Cause: the renderer uploaded pages the game had freed (a draw still pointing there); a free page can't be
+write-watched, but the shared-memory copy was marked valid; PhysicalHeap::Release only invalidates watched pages and
+Alloc invalidated nothing, so when the game re-allocated those pages (the menu's 4 KB vertex buffers in the E heap,
+1D965000-1D9D9000) its writes were never seen and the GPU drew the old Bink-plane bytes. 0041 makes PhysicalHeap
+Alloc / AllocFixed / AllocRange call every invalidation callback for the committed range. **Worth porting to the other
+games** (same SDK code; any "random" stale-geometry or black-screen bug). Found with native diagnostic 0308 (watch
+check, BOTS_GFX_WATCH_CHECK; deleted after the fix, in git history at 3ff46b9). Diagnostics 0305 (finite floats), 0306
+(texture memo switch), 0307 (vertex check), 0308 and `--mouse_look_test` deleted (7:40). SDK bundle wwof7.
+**Next:** user re-tags v0.1.0 on the fixed commit (delete the old draft release + tag first, the workflow makes a new
+draft and uploads the wwof7 bundle to the `sdk` release), tests the installer build, then publishes.
+
+### Earlier the same night (5-6 Dec): the investigation
+
+#### The black main menu (about 1 launch in 5)
 
 **Symptom:** in some launches the main menu is black except the white SELECT text (no video, panels, SELECT bar
 or A button), and in play the lighting can blow out. A run is either bad or fine for its whole length. With normal

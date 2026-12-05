@@ -50,9 +50,6 @@
 
 REXCVAR_DEFINE_BOOL(mouse_look, true, "Input",
                     "Mouse look: turn the camera directly (off: the SDK's mouse moves the right stick instead)");
-REXCVAR_DEFINE_INT32(mouse_look_test, 0, "Input",
-                     "Mouse look, for finding a fault: 1 never turns on the SDK's direct mouse, 2 never writes the "
-                     "pad's sticks, 4 never writes the camera's angles (add them up)");
 REXCVAR_DEFINE_DOUBLE(mouse_look_scale, 0.03, "Input",
                       "Mouse look: degrees the camera turns per mouse count at mnk_sensitivity 1");
 REXCVAR_DEFINE_BOOL(mouse_look_flip_x, false, "Input", "Mouse look: turn the other way left and right");
@@ -82,9 +79,7 @@ rex::memory::Memory* Mem() { return rex::system::kernel_state()->memory(); }
 
 uint16_t LoadU16(uint32_t a) { return __builtin_bswap16(*Mem()->TranslateVirtual<const uint16_t*>(a)); }
 int16_t LoadS16(uint32_t a) { return int16_t(LoadU16(a)); }
-bool Test(int bit);
 void StoreS16(uint32_t a, int16_t v) {
-  if (Test(2)) return;
   *Mem()->TranslateVirtual<uint16_t*>(a) = __builtin_bswap16(uint16_t(v));
 }
 float LoadF32(uint32_t a) {
@@ -94,7 +89,6 @@ float LoadF32(uint32_t a) {
   return f;
 }
 void StoreF32(uint32_t a, float f) {
-  if (Test(4)) return;
   uint32_t u;
   std::memcpy(&u, &f, 4);
   *Mem()->TranslateVirtual<uint32_t*>(a) = __builtin_bswap32(u);
@@ -128,10 +122,8 @@ double g_stick_dx = 0.0, g_stick_dy = 0.0;
 double g_vx = 0.0, g_vy = 0.0;
 Clock::time_point g_last_read{};
 
-bool Test(int bit) { return (REXCVAR_GET(mouse_look_test) & bit) != 0; }
-
 void EnsureDirect() {
-  if (g_direct_on || Test(1)) return;
+  if (g_direct_on) return;
   rex::input::mnk::SetMouseDirect(true);
   g_direct_on = true;
   REXLOG_INFO("mouse look: direct (camera angles from the mouse's counts; curving: held stick while RB is down)");
