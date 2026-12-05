@@ -51,3 +51,6 @@ gfxcap/
 *.ppm
 trace*.txt
 trace-now
+
+# Written by the game at startup from keyboard_layout.txt and the binds (src/keyboard_prompts.cpp)
+prompts/keyboard.txt

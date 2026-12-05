@@ -23,6 +23,7 @@ set(WWOF_SOURCES
     src/frame_rate.cpp
     src/frame_pacing.cpp
     src/pad_prompts.cpp
+    src/keyboard_prompts.cpp
     src/renderer_defaults.cpp
     src/kbm_binds.cpp
     src/mouse_look.cpp
@@ -110,7 +111,8 @@ add_custom_target(wwof_native_plugin ALL
 add_dependencies(wwof_native_plugin wwof)
 
 # PlayStation button pictures (prompts/playstation.txt and its PNGs, read by the native renderer from prompts\ beside
-# the working folder; src/pad_prompts.cpp). Copied on every build, like the plugin.
+# the working folder; src/pad_prompts.cpp), and the keyboard keys (keyboard_layout.txt and kb/, which
+# src/keyboard_prompts.cpp turns into keyboard.txt at startup). Copied on every build, like the plugin.
 add_custom_target(wwof_prompts ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/prompts $<TARGET_FILE_DIR:wwof>/prompts
     VERBATIM)

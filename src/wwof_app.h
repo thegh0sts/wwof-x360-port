@@ -39,6 +39,11 @@ namespace wwof::kbm_binds {
 void SetDefaults();
 }  // namespace wwof::kbm_binds
 
+namespace wwof::keyboard_prompts {
+// prompts/keyboard.txt from prompts/keyboard_layout.txt and the key binds (keyboard_prompts.cpp).
+void Write();
+}  // namespace wwof::keyboard_prompts
+
 namespace wwof::achievements {
 // <user data>/achievements/<title id>-list.json and the icons, for a launcher's Achievements tab
 // (achievement_list.cpp).
@@ -77,6 +82,7 @@ class WwofApp : public rex::ReXApp {
   // work only with an SDK built with REXGLUE_BUILD_XENOS on.
   void OnPreSetup(rex::RuntimeConfig& config) override {
     wwof::kbm_binds::SetDefaults();  // keyboard/mouse binds (src/kbm_binds.cpp)
+    wwof::keyboard_prompts::Write();  // keyboard prompts from those binds (src/keyboard_prompts.cpp)
     if (REXCVAR_GET(tracy)) rex::perf::Profiler::Startup();
     if (config.gpu_plugin.empty()) {
       config.gpu_plugin = "native";

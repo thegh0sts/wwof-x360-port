@@ -6,7 +6,67 @@ Blood Stone ports. Project name `wwof`. Folder `%USERPROFILE%\source\repos\wwof`
 **This file is how work resumes after a context reset:** update it (here and the project copy `wwof/HANDOFF.md`)
 whenever something is found, decided or changed, not only at the end of a session, and keep "Resume here" current.
 
-## Resume here (updated 2026-12-05 13:45)
+## Resume here (updated 2026-12-06 00:05)
+
+### Tomorrow first: the black main menu (about 1 launch in 5), diagnostic patch 0307 ready to build
+
+**Symptom:** in some launches the main menu is black except the white SELECT text (no video, panels, SELECT bar
+or A button), and in play the lighting can blow out. A run is either bad or fine for its whole length. With normal
+settings it happens in roughly 1 run in 5 (between 1 and 6 out of 10 across tonight's rounds).
+
+**Found tonight (5 Dec 21:30-23:50), in this order:**
+- Not caused by (each 10 runs, still black): mouse look / mnk (the "mnk only" correlation was chance; the
+  `--mouse_look_test` switch stays, inert), keyboard prompts, skipping splash videos (1/5 skip, 1/5 no skip),
+  RESOLVE_KEEP_FRAMES (4 or 1e9), NaN/Inf floats (native 0305, no NaN was ever found), texture memo (new switch
+  `BOTS_GFX_TEXTURE_MEMO=0`, native 0306), `BOTS_GFX_DRAW_MEMO=0`, `BOTS_GFX_ZERO_COPY=0`,
+  `BOTS_GFX_PIPELINE_THREADS=0 + HOIST_UPLOADS=0 + PUSH_DESCRIPTORS=0`, `BOTS_GFX_HOT_PAGES=0 + TRACKER_MEMO=0`.
+- Resolve dumps (F9): the decoded menu video (1E291000) is a real picture in bad runs; the final frames
+  1F6F8000 / 1F360000 are black. Good-run final frame shows video + menu.
+- Draw trace (bad vs good): the video draw (vs 588767B03587A059, ps EC9B52789DD888F3, t0 = video rt, 6 verts,
+  blend SRC_ALPHA, no depth test) and the menu UI draws are identical apart from addresses.
+- `BOTS_TRACE_PROBE=320,240` trace: the Bink YUV draw writes the pixel (8E 8D 8F), the video draw leaves it black.
+- **RenderDoc capture (`black_menu.rdc` in the project folder, ZERO_COPY=0):** Colour Pass #101 (colour + depth)
+  holds the depth clear (EID 2549), the video draw (EID 2558) and the menu draws. Pixel History at (329,246): **EID
+  2558 produces no fragment.** Its VS output (`rdc-vsoutput.csv`): positions up to 3e38, texcoords NaN, colour ~0.5
+  grey (the trace had corners at +-1, colour FFFFFFFF, uv 0..1). Fetch constant 95 in the UBO (`rdc-fetch.csv`, element
+  47 zw) = `1D9B1003 1000007A`: address 1D9B1000, 30 words, endian 2, **the right address**. So the GPU reads the
+  right address and finds other bytes there.
+- **Clue:** in bad runs the menu's vertex buffer is at **1D9Bxxxx** (1D9B1000 in two runs, 1D9BE000 in one); in
+  the good run it was at 1E8D2000 and the menu video's Bink planes sat at **1D8B5000 / 1D8F9000** (a 1280x720 Y
+  plane after them would cover 1D9B1000). The bytes the GPU read look like YUV picture data. Theory: a video
+  decode (likely a splash video's Bink still running, or its buffers' write watch, see `src/bink_trace.cpp` which
+  re-watches planes on every Create_Bink_textures) writes into memory the game has since given to the menu's
+  vertex buffer, after the draw is recorded and before the GPU reads it.
+
+**Next (written, not built): native `0307-vertex-check.patch`** (draw.cpp, present.cpp, renderer.h; applies after
+0306). In a trace-now window every draw's vertex bytes (first 64 words of each binding) are copied when the draw is
+recorded and compared at that frame's present; prints `vertex check (present): draw N vfK ADDRESS: X of Y words
+changed ...; recorded ... | now ...` and a per-frame summary. Test: `tools\build_native.bat`, `cmake --build ...`,
+new prompt, `set BOTS_DRAW_TRACE_FRAMES=6`, run with `2> trace_vcheck.txt`, retry until the menu is black,
+`trace-now`. Video-like words (bytes ~0x80, no +-1.0 floats) at vf95 = overwrite confirmed. Then: find the
+writer (write watch on that page, or BinkClose / decode-thread timing with `--bink_trace=true`), and fix there.
+
+**0307 result (5 Dec 23:56, black run, menu vertices at 1D9BE000, `trace_vcheck.txt`): 0 of 121-123 vertex
+bindings changed between recording and present in all 5 frames.** So guest memory holds the right vertices the
+whole time: nothing overwrites them. Zero copy is not active on this PC (no "reads guest memory in place" line in
+any log), so the GPU draws from the renderer's shared-memory copy, and **that copy of the 1D9Bxxxx pages is stale**
+(old Bink-plane bytes): the game's writes there were never caught (the page's write watch is lost). Same class as
+Xenia issue #1559 (comment in SDK xmemory.cpp PhysicalHeap::Release: menu vertices in 0xA0000000 overlapping intro
+video textures in 0xE0000000; the SDK invalidates on Release) and as the Bink-plane watch loss that
+`src/bink_trace.cpp` works around. **Next:** log, in a bad run, the watch state of the vertex pages (SharedMemory
+valid bits, notify flags in the A0000000 / C0000000 / E0000000 heaps, host protection of each view) to see where the
+watch is lost (never re-watched after the free, or watched through another view than the one the game writes), and
+fix it there. Fallback: re-upload small per-frame vertex ranges with each draw.
+
+**State of the tree tonight (not committed):** native 0305 (NaN/Inf -> 0 in resolves and float textures; harmless,
+remove if it stays unneeded), 0306 (texture memo switch, diagnostic), 0307 (vertex check, diagnostic); SDK bundle
+renamed `wwof6` in both installer scripts; keyboard prompts from the binds (`src/keyboard_prompts.cpp/.h`,
+`prompts/keyboard_layout.txt`, `prompts/kb/` 148 pictures, `tools/make_kb_keys.py`; mode 2 while keyboard/mouse is
+the last input with `--mnk_mode`; written at startup into prompts\keyboard.txt, git-ignored); `src/mouse_look.cpp`
+`--mouse_look` and `--mouse_look_test` switches. Release v0.1.0 not tagged yet: hold until the black menu is fixed
+(user's tag push and the `sdk` pre-release are the manual steps; commands given 5 Dec 19:10).
+
+### Earlier (5 Dec 13:45)
 
 - **App icon (5 Dec 13:45, user's image):** installer\icon.ico (16-256 px) and icon.png (256 px) are now the user's
   key-art picture (masked man firing two pistols, rounded corners). Replaces the gold "WoF" icon. Game art: the earlier

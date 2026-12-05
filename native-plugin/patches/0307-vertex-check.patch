@@ -1,0 +1,136 @@
+wwof: trace-now vertex check (diagnostic for the black main menu, 5 Dec).
+
+RenderDoc showed the menu's video quad and panels reaching the vertex shader as garbage while the fetch constant
+pointed at the right address and the trace (guest memory read when the draw is recorded) saw correct vertices. In a
+trace-now window every draw's vertex bytes (first 64 words of each binding) are copied when the draw is recorded
+and compared at that frame's present; changed bindings are printed ("vertex check (present): draw N vfK ADDRESS:
+..."), recorded words against the words now, so the new bytes show what wrote over them.
+
+diff --git a/src/gfx/vk/draw.cpp b/src/gfx/vk/draw.cpp
+--- a/src/gfx/vk/draw.cpp
++++ b/src/gfx/vk/draw.cpp
+@@ -12,6 +12,7 @@
+ #include <cstring>
+ #include <filesystem>
+ #include <unordered_set>
++#include <vector>
+ 
+ #ifdef __APPLE__
+ #include <TargetConditionals.h>
+@@ -32,6 +33,16 @@
+ #include <string>
+ 
+ namespace bots::gfx::vk {
++
++// wwof (0307): vertex data copied when a draw is recorded in a trace-now window (CheckVertexSnaps).
++namespace {
++struct VertexSnap {
++  uint64_t draw;
++  uint32_t fetch_constant, address, endian;
++  std::vector<uint32_t> words;
++};
++std::vector<VertexSnap> g_vertex_snaps;
++}  // namespace
+ namespace {
+ 
+ namespace rg = rex::graphics;
+@@ -2712,6 +2723,19 @@
+     }
+   }
+   if (trace_frames_left_ > 0 && attachments.color[0]) ProbeDraw(attachments.color[0]);
++  if (trace && trace_frames_left_ > 0 && g_vertex_snaps.size() < 8192) {  // wwof (0307)
++    for (const auto& binding : vshader->vertex_bindings()) {
++      const auto fetch = regs.GetVertexFetch(binding.fetch_constant);
++      if (fetch.type != xe::FetchConstantType::kVertex || !fetch.size) continue;
++      const uint32_t address = (uint32_t(fetch.address) << 2) & 0x1FFFFFFCu;
++      const uint8_t* data = memory_(address);
++      if (!data) continue;
++      VertexSnap snap{stats_.draws, uint32_t(binding.fetch_constant), address, uint32_t(fetch.endian), {}};
++      snap.words.resize(std::min<uint32_t>(uint32_t(fetch.size), 64));
++      std::memcpy(snap.words.data(), data, snap.words.size() * 4);
++      g_vertex_snaps.push_back(std::move(snap));
++    }
++  }
+   if (trace) {
+     std::fprintf(stderr,
+                  "draw %llu: prim %u %s count %u mode %u rt0 %08X %ux%u%s ps %s blend %08X mask %X%s | depth %08X "
+@@ -2936,6 +2960,56 @@
+   probe_draws_.push_back({stats_.draws, tag ? tag : int(target->format)});
+ }
+ 
++// wwof (0307): black main menu in some runs (5 Dec). RenderDoc showed the menu's video quad and panels reaching the
++// vertex shader as garbage (huge positions, NaN texcoords, video-like grey colours) while the fetch constant pointed at
++// the right address (1D9B1000) and the trace, which reads guest memory when the draw is recorded, saw correct
++// vertices. So something writes those bytes after the draw is recorded; in bad runs the menu's vertex buffer sits where
++// a video decoder's picture planes sit in good runs. In a trace-now window every draw's vertex data (first 64 words of
++// each binding) is copied when the draw is recorded and compared at the frame's present: changed words are listed,
++// recorded and now, so the new bytes show what wrote them (video planes or the next frame's vertices).
++
++void Renderer::CheckVertexSnaps(const char* when) {
++  if (g_vertex_snaps.empty()) return;
++  uint32_t changed_draws = 0, lines = 0;
++  for (const VertexSnap& snap : g_vertex_snaps) {
++    const uint8_t* now = memory_(snap.address);
++    if (!now) continue;
++    uint32_t changed = 0, first = UINT32_MAX;
++    for (uint32_t i = 0; i < snap.words.size(); ++i) {
++      uint32_t v;
++      std::memcpy(&v, now + 4 * size_t(i), 4);
++      if (v != snap.words[i]) {
++        ++changed;
++        if (first == UINT32_MAX) first = i;
++      }
++    }
++    if (!changed) continue;
++    ++changed_draws;
++    if (lines >= 64) continue;
++    ++lines;
++    std::string rec, cur;
++    const uint32_t from = first & ~7u;
++    for (uint32_t i = from; i < std::min<uint32_t>(from + 10, uint32_t(snap.words.size())); ++i) {
++      uint32_t v;
++      std::memcpy(&v, now + 4 * size_t(i), 4);
++      char b[24];
++      std::snprintf(b, sizeof(b), " %08X", xe::GpuSwap(snap.words[i], xe::Endian(snap.endian)));
++      rec += b;
++      std::snprintf(b, sizeof(b), " %08X", xe::GpuSwap(v, xe::Endian(snap.endian)));
++      cur += b;
++    }
++    std::fprintf(stderr,
++                 "vertex check (%s): draw %llu vf%u %08X: %u of %zu words changed since the draw was recorded; "
++                 "from word %u recorded%s | now%s\n",
++                 when, (unsigned long long)snap.draw, snap.fetch_constant, snap.address, changed, snap.words.size(),
++                 from, rec.c_str(), cur.c_str());
++  }
++  std::fprintf(stderr, "vertex check (%s): %zu vertex bindings recorded, %u changed\n", when, g_vertex_snaps.size(),
++               changed_draws);
++  std::fflush(stderr);
++  g_vertex_snaps.clear();
++}
++
+ void Renderer::PrintProbes() {
+   if (probe_draws_.empty() || !probe_.mapping) return;
+   if (vk_.vkDeviceWaitIdle) vk_.vkDeviceWaitIdle(device_->device());
+diff --git a/src/gfx/vk/present.cpp b/src/gfx/vk/present.cpp
+--- a/src/gfx/vk/present.cpp
++++ b/src/gfx/vk/present.cpp
+@@ -741,6 +741,7 @@
+   if (trace_frames_left_ > 0) {
+     std::fprintf(stderr, "present: swap address %08X -> image %08X %ux%u (last resolve %08X)\n", address, it->first,
+                  source.width, source.height, last_resolve_address_);
++    CheckVertexSnaps("present");  // wwof (0307)
+     BeginCommands(kGpuPresent);
+     ProbeDraw(it->second, 999);
+     // The first shown image of the window as trace-present.ppm (next to the game), to compare with a screenshot.
+diff --git a/src/gfx/vk/renderer.h b/src/gfx/vk/renderer.h
+--- a/src/gfx/vk/renderer.h
++++ b/src/gfx/vk/renderer.h
+@@ -1244,6 +1244,8 @@
+   uint32_t probe_print_in_ = 0;
+   void ProbeDraw(Image* target, int tag = 0);
+   void PrintProbes();
++  // wwof (0307): in a trace-now window, each draw's vertex bytes as recorded, compared at the frame's present.
++  void CheckVertexSnaps(const char* when);
+   void PollTraceTrigger();
+   // False on GPUs without BC (DXT) texture formats, such as Apple's before A16 (the A15 Apple TV 4K): those textures
+   // are decoded on the CPU instead. BOTS_GFX_DECODE_BC=1 forces the decoding anywhere.

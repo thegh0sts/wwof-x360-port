@@ -1,0 +1,117 @@
+# Keyboard and mouse prompts for Wanted: Weapons of Fate: where each pad button sits on the game's button textures.
+# Not read by the renderer: src/keyboard_prompts.cpp turns it into keyboard.txt (playstation.txt's syntax) each time
+# the game starts, with the key bound to each button (keybind_*) drawn there from prompts/kb/ (tools/make_kb_keys.py).
+#   texture <name> <width> <height> <hash> dxt5 [picture]
+#   draw <x0> <y0> <x1> <y1> @<button> fit [clear] [glow]
+# <button>: a b x y left_shoulder right_shoulder left_trigger right_trigger start back dpad_up/down/left/right
+# lstick_up/down/left/right, or dpad / lstick for all four keys as an inverted T (the D-pad or stick on its own).
+# picture: a whole picture (tutorials), where a wide key (SPACE, SHIFT) may grow sideways past its rect, away from the
+# texture's other buttons; elsewhere (the button sheets, cells the game crops) a key stays inside its rect.
+# glow: a red glow around the key (the knife takedown and grab).
+# Rects: playstation.txt's, plus the D-pad and stick cells measured from the texture dumps (5 Dec, kbm preview).
+
+
+texture buttons 1024 512 187246D05987AB94 dxt5
+draw 681 119 777 215 @dpad fit clear
+draw 792 119 888 215 @lstick fit clear
+draw 904 119 1000 215 @lstick_up fit clear
+draw 7 230 103 326 @dpad_up fit clear
+draw 119 230 215 326 @dpad_right fit clear
+draw 230 230 326 326 @dpad_down fit clear
+draw 340 230 436 326 @dpad_left fit clear
+draw 455 231 551 327 @lstick_right fit clear
+draw 567 231 663 327 @lstick_down fit clear
+draw 678 231 774 327 @lstick_left fit clear
+draw 7 121 101 215 @x fit clear
+draw 119 121 213 215 @b fit clear
+draw 232 121 326 215 @a fit clear
+draw 344 121 438 215 @y fit clear
+draw 4 13 204 96 @right_shoulder fit clear
+draw 219 13 419 96 @left_shoulder fit clear
+draw 464 118 541 219 @right_trigger fit clear
+draw 579 118 656 219 @left_trigger fit clear
+draw 451 17 545 106 @back fit clear
+draw 697 19 794 106 @start fit clear
+
+texture tut_cover_left 256 256 11ED1D5B52258AD2 dxt5 picture
+draw 192 106 249 163 @a fit
+
+texture tut_cover_up 256 256 1FB05FEB32D81687 dxt5 picture
+draw 146 162 211 227 @a fit
+
+texture tut_cover_upleft 256 256 34A874FDB13E6EBF dxt5 picture
+draw 130 149 188 207 @a fit
+
+texture tut_cover_upright 256 256 40AE49CF494B6B7F dxt5 picture
+draw 67 149 125 207 @a fit
+
+texture tut_cover_right 256 256 48F7853AF8640D18 dxt5 picture
+draw 7 107 65 165 @a fit
+
+texture tut_cover_vault 256 256 C6C3BDB16D99E0A6 dxt5 picture
+draw 101 172 160 231 @a fit
+
+texture tut_takedown 256 256 6CD6E3EDC200E56D dxt5 picture
+draw 94 146 166 218 @b fit glow
+
+texture tut_grab 256 256 53A273AAF59FE6B0 dxt5 picture
+draw 94 146 166 218 @b fit glow
+
+texture text_buttons 1024 1024 1632F4D9E30A611B dxt5
+draw 578 0 651 73 @dpad fit clear
+draw 660 0 733 73 @dpad_left fit clear
+draw 743 0 816 73 @dpad_up fit clear
+draw 824 0 897 73 @dpad_right fit clear
+draw 905 0 977 73 @dpad_down fit clear
+draw 336 85 401 150 @lstick fit clear
+draw 418 85 483 150 @lstick_up fit clear
+draw 501 85 566 150 @lstick_right fit clear
+draw 582 85 647 150 @lstick_down fit clear
+draw 664 85 729 150 @lstick_left fit clear
+draw 3 0 75 72 @x fit clear
+draw 86 0 158 72 @y fit clear
+draw 168 1 240 73 @a fit clear
+draw 250 1 322 73 @b fit clear
+draw 405 2 488 72 @back fit clear
+draw 490 2 574 72 @start fit clear
+draw 7 93 75 123 @left_shoulder fit clear
+draw 108 90 136 143 @right_trigger fit clear
+draw 170 93 238 123 @right_shoulder fit clear
+draw 272 90 300 143 @left_trigger fit clear
+
+texture popup_a 128 128 6A048BE4BA9A7DE2 dxt5
+draw 9 9 119 119 @a fit clear
+
+texture popup_b 128 128 DC5411D7A27A48E3 dxt5
+draw 9 9 119 119 @b fit clear
+
+texture tut_push_cover 256 256 A718442A48D9E734 dxt5 picture
+draw 75 145 125 199 @lstick_up fit clear
+draw 128 147 182 201 @a fit clear
+
+texture tut_cover_to_cover 256 256 6B658801185E68C7 dxt5 picture
+draw 46 159 113 226 @a fit
+
+texture tut_corner_left 256 256 1F8B5ECA98C48B57 dxt5 picture
+draw 183 90 249 156 @y fit
+draw 152 145 190 183 @a fit
+
+texture tut_corner_right 256 256 BB1C9E4AEA7BC671 dxt5 picture
+draw 7 90 73 156 @y fit
+draw 66 145 104 183 @a fit
+
+texture tut_jump_up 256 256 12B9A2493F19D13F dxt5 picture
+draw 62 132 98 168 @a fit
+draw 67 169 128 230 @y fit
+
+texture tut_jump_upleft 256 256 237B54B4B1AE440D dxt5 picture
+draw 98 165 134 201 @a fit
+draw 151 140 212 201 @y fit
+
+texture tut_jump_upright 256 256 3057B59B76096FE4 dxt5 picture
+draw 121 166 157 202 @a fit
+draw 47 136 108 197 @y fit
+
+texture tut_jump_up_right 256 256 45F5412D8AC6A26B dxt5 picture
+draw 156 133 192 169 @a fit
+draw 129 169 190 230 @y fit
