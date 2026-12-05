@@ -115,3 +115,8 @@ draw 47 136 108 197 @y fit
 texture tut_jump_up_right 256 256 45F5412D8AC6A26B dxt5 picture
 draw 156 133 192 169 @a fit
 draw 129 169 190 230 @y fit
+
+# Climbing onto a box (tutorial / cargo hold, 6 Dec dump texdump5): A (green, small) and Y (gold, glowing) beads.
+texture tut_box_climb 256 256 9E5482248716713F dxt5 picture
+draw 92 175 128 211 @a fit
+draw 133 158 194 219 @y fit
