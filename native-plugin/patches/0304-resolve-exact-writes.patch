@@ -1,0 +1,178 @@
+# wwof (5 Dec 2026): resolve images dropped only on exact CPU writes. Menu and light flicker: the SDK widens a CPU
+# write to its 256 KB block before reporting it (the Bink videos depend on that to reload their frames), and the menu's
+# video image (1E291000, 1280x720) ends exactly where the decoder's frame buffers begin (1E629000), so a new video
+# frame's write was widened over the image and ProcessInvalidations dropped it; the next draw sampled stale guest
+# memory. MemorySync registers a second physical memory invalidation callback that queues each write's own pages
+# (returning "no preference" for the unwatch range, so the SDK is unchanged); a resolve image resolved in the last
+# BOTS_GFX_RESOLVE_KEEP_FRAMES (4) frames is dropped only when those exact writes reach it. Textures and uploads still
+# use the widened ranges. BOTS_GFX_RESOLVE_EXACT=0: the old behaviour.
+
+diff --git a/src/gfx/vk/memory_sync.cpp b/src/gfx/vk/memory_sync.cpp
+--- a/src/gfx/vk/memory_sync.cpp
++++ b/src/gfx/vk/memory_sync.cpp
+@@ -15,6 +15,7 @@
+   valid_ = std::make_unique<std::atomic<uint64_t>[]>(blocks);
+   for (size_t i = 0; i < blocks; ++i) valid_[i].store(0, std::memory_order_relaxed);
+   watch_ = RegisterGlobalWatch(OnInvalidated, this);
++  exact_callback_ = memory.RegisterPhysicalMemoryInvalidationCallback(OnExactWrite, this);  // wwof (patch 0304)
+   if (const char* v = std::getenv("BOTS_GFX_TRACKER_MEMO"); v && *v == '0') memo_enabled_ = false;
+   REXLOG_INFO("gfx native: tracker memo {}", memo_enabled_ ? "on" : "off (BOTS_GFX_TRACKER_MEMO=0)");
+   if (const char* v = std::getenv("BOTS_DRAW_PROFILE"); v && *v == '1') profile_on_ = true;  // qos (patch 0109)
+@@ -57,6 +58,7 @@
+ }  // namespace
+ 
+ MemorySync::~MemorySync() {
++  if (exact_callback_) memory().UnregisterPhysicalMemoryInvalidationCallback(exact_callback_);  // wwof (patch 0304)
+   if (watch_) UnregisterGlobalWatch(watch_);
+ }
+ 
+@@ -455,4 +457,31 @@
+ // Xenia does after its resolves. No watch ranges are registered here, so its FireWatches does nothing.
+ void MemorySync::MarkGpuWritten(uint32_t start, uint32_t length) { RangeWrittenByGpu(start, length); }
+ 
++// wwof (patch 0304): see memory_sync.h.
++std::pair<uint32_t, uint32_t> MemorySync::OnExactWrite(void* context, uint32_t physical_address_start, uint32_t length,
++                                                       bool) {
++  auto* self = static_cast<MemorySync*>(context);
++  if (length) {
++    std::lock_guard lock(self->mutex_);
++    if (self->exact_writes_.size() >= 65536) {
++      self->exact_overflow_ = true;
++      self->exact_writes_.clear();
++    }
++    if (!self->exact_overflow_) self->exact_writes_.emplace_back(physical_address_start, physical_address_start + (length - 1));
++  }
++  return std::make_pair(uint32_t(0), UINT32_MAX);
++}
++
++void MemorySync::TakeExactWrites(std::vector<std::pair<uint32_t, uint32_t>>& ranges) {
++  std::lock_guard lock(mutex_);
++  if (exact_overflow_) {
++    exact_overflow_ = false;
++    exact_writes_.clear();
++    ranges.assign(1, {0u, UINT32_MAX});
++    return;
++  }
++  ranges.swap(exact_writes_);
++  exact_writes_.clear();
++}
++
+ }  // namespace bots::gfx::vk
+diff --git a/src/gfx/vk/memory_sync.h b/src/gfx/vk/memory_sync.h
+--- a/src/gfx/vk/memory_sync.h
++++ b/src/gfx/vk/memory_sync.h
+@@ -35,6 +35,7 @@
+   bool RequestVertex(uint32_t start, uint32_t length) override;  // qos (patch 0112)
+   bool Unwatched(uint32_t start, uint32_t length) override;
+   void MarkGpuWritten(uint32_t start, uint32_t length) override;  // wwof (patch 0303)
++  void TakeExactWrites(std::vector<std::pair<uint32_t, uint32_t>>& ranges) override;  // wwof (patch 0304)
+   void LogHotPages(double frames);
+   void LogStreamPages(double frames);
+ 
+@@ -66,6 +67,15 @@
+   static void OnInvalidated(const std::unique_lock<std::recursive_mutex>& global_lock, void* context,
+                             uint32_t address_first, uint32_t address_last, bool invalidated_by_gpu);
+ 
++  // wwof (patch 0304): a second physical memory invalidation callback, beside the SDK's own: it sees each CPU write's
++  // faulting pages before SharedMemory widens them, queues them for TakeExactWrites and returns "no preference" for
++  // the unwatch range, so the SDK's behaviour is unchanged.
++  static std::pair<uint32_t, uint32_t> OnExactWrite(void* context, uint32_t physical_address_start, uint32_t length,
++                                                    bool exact_range);
++  void* exact_callback_ = nullptr;
++  std::vector<std::pair<uint32_t, uint32_t>> exact_writes_;  // under mutex_
++  bool exact_overflow_ = false;                              // under mutex_: too many to keep; report everything
++
+   Renderer& renderer_;
+   GlobalWatchHandle watch_ = nullptr;
+   std::mutex mutex_;
+diff --git a/src/gfx/vk/renderer.cpp b/src/gfx/vk/renderer.cpp
+--- a/src/gfx/vk/renderer.cpp
++++ b/src/gfx/vk/renderer.cpp
+@@ -680,12 +680,53 @@
+     for (auto& [key, texture] : guest_textures_) check(*texture);
+   }
+   // A resolve destination the CPU wrote over is no longer what a fetch of that address reads.
++  // wwof (patch 0304): menu and light flicker. invalidated_ holds the SDK's widened ranges: a CPU write is widened to
++  // its whole 256 KB block so nearby data is re-uploaded at once (the Bink videos depend on that). The menu's video
++  // image (1E291000, 1280x720) ends exactly where the decoder's frame buffers begin (1E629000), so each new video
++  // frame's write was widened over the image's tail and the image was dropped: the background was drawn from stale
++  // guest memory now and then (trace 5 Dec 17:27). A resolve image resolved in the last few frames
++  // (BOTS_GFX_RESOLVE_KEEP_FRAMES, default 4) is now dropped only when the CPU wrote its own pages (the exact
++  // writes); an older one as before, on any widened range. BOTS_GFX_RESOLVE_EXACT=0: the old behaviour.
++  static const bool resolve_exact = [] {
++    const char* v = std::getenv("BOTS_GFX_RESOLVE_EXACT");
++    const bool on = !(v && *v == '0');
++    REXLOG_INFO("gfx native: resolve images dropped only on exact CPU writes {}",
++                on ? "on" : "off (BOTS_GFX_RESOLVE_EXACT=0)");
++    return on;
++  }();
++  static const uint64_t keep_frames = [] {
++    const char* v = std::getenv("BOTS_GFX_RESOLVE_KEEP_FRAMES");
++    return v ? uint64_t(std::strtoull(v, nullptr, 10)) : uint64_t(4);
++  }();
++  exact_writes_.clear();
++  if (resolve_exact) tracker_->TakeExactWrites(exact_writes_);
++  auto overlaps_exact = [&](uint32_t start, uint32_t end) {
++    if (start >= end) return false;
++    for (const auto& [first, last] : exact_writes_) {
++      if (start <= last && end > first) return true;
++    }
++    return false;
++  };
++  static uint64_t kept_logged = 0;
+   for (auto* map : {&texture_at_, &depth_texture_at_}) {
+     for (auto it = map->begin(); it != map->end();) {
+       const auto& image = *it->second;
+       // Close enough: pages, not texels. Guest texels: the host image is render-scaled.
+       const uint64_t bytes = uint64_t(double(image.width) * image.height * 4 / (double(scale_) * scale_));
+-      if (overlaps_any(it->first, uint32_t(std::min<uint64_t>(it->first + bytes, UINT32_MAX)))) {
++      const uint32_t end = uint32_t(std::min<uint64_t>(it->first + bytes, UINT32_MAX));
++      bool drop = overlaps_any(it->first, end);
++      if (drop && resolve_exact && !overlaps_exact(it->first, end)) {
++        const auto rf = resolve_frame_.find(it->first);
++        if (rf != resolve_frame_.end() && frame_ - rf->second <= keep_frames) {
++          drop = false;
++          if (kept_logged < 8) {
++            ++kept_logged;
++            REXLOG_INFO("gfx native: resolve image {:08X} ({}x{}) kept: a widened CPU write reached it, not its own pages",
++                        it->first, image.width, image.height);
++          }
++        }
++      }
++      if (drop) {
+         it = map->erase(it);
+         BumpTextureMemo();
+       } else {
+@@ -1657,6 +1698,7 @@
+     texture_at_[address] = slot.get();
+     depth_texture_at_.erase(address);
+   }
++  resolve_frame_[address] = frame_;  // wwof (patch 0304)
+   return slot.get();
+ }
+ 
+diff --git a/src/gfx/vk/renderer.h b/src/gfx/vk/renderer.h
+--- a/src/gfx/vk/renderer.h
++++ b/src/gfx/vk/renderer.h
+@@ -71,6 +71,10 @@
+   // wwof (patch 0303): a resolve wrote [start, start + length): marks its pages GPU-written in the SDK, so a CPU write
+   // next to them isn't widened over them (SharedMemory's invalidation widening skips GPU-written pages).
+   virtual void MarkGpuWritten(uint32_t, uint32_t) {}
++  // wwof (patch 0304): the physical ranges [first, last] the CPU actually wrote since the last call: the faulting
++  // pages, before the SDK widens them (TakeInvalidated's ranges are widened to up to 256 KB). Resolve images are
++  // dropped only for these (ProcessInvalidations).
++  virtual void TakeExactWrites(std::vector<std::pair<uint32_t, uint32_t>>&) {}
+ };
+ 
+ class Renderer : public Pm4Sink {
+@@ -902,6 +906,10 @@
+   std::map<SurfaceKey, std::unique_ptr<Image>> surfaces_;
+   std::map<TextureKey, std::unique_ptr<Image>> textures_;
+   std::unordered_map<uint32_t, Image*> texture_at_;  // guest address -> latest resolve destination there
++  // wwof (patch 0304): the frame each resolve destination address was last resolved in; the exact writes since the
++  // last ProcessInvalidations.
++  std::unordered_map<uint32_t, uint64_t> resolve_frame_;
++  std::vector<std::pair<uint32_t, uint32_t>> exact_writes_;
+   // Depth resolves also keep the depth value, for 24_8 fetches (the 8888 destination holds the raw bits).
+   std::unordered_map<uint32_t, Image*> depth_texture_at_;
+   // Resolve destinations are pitch wide; a fetch of a narrower (or shorter) texture samples a copy of its corner.

@@ -6,7 +6,11 @@ Blood Stone ports. Project name `wwof`. Folder `%USERPROFILE%\source\repos\wwof`
 **This file is how work resumes after a context reset:** update it (here and the project copy `wwof/HANDOFF.md`)
 whenever something is found, decided or changed, not only at the end of a session, and keep "Resume here" current.
 
-## Resume here (updated 2026-12-04 23:30)
+## Resume here (updated 2026-12-05 13:45)
+
+- **App icon (5 Dec 13:45, user's image):** installer\icon.ico (16-256 px) and icon.png (256 px) are now the user's
+  key-art picture (masked man firing two pistols, rounded corners). Replaces the gold "WoF" icon. Game art: the earlier
+  "no game art" choice is the user's to revisit before release. Needs an installer rebuild to show on the exe.
 
 - **Menu flicker: FIXED by BOTS_GFX_INVALIDATION_PAGES=16, set as WWOF's default by `src/renderer_defaults.cpp`
   (static initializer, _putenv_s unless already set; in CMakeLists). Written to the PC, not built yet (23:30).**

@@ -1,0 +1,73 @@
+# wwof (5 Dec 2026): resolve destinations marked GPU-written. Menu and light flicker: the SDK widens a CPU write to
+# its 256 KB block (or BOTS_GFX_INVALIDATION_PAGES pages) except over GPU-written pages, and this renderer never
+# marked its resolves so; a CPU write beside a resolve image dropped it (ProcessInvalidations) and the draw sampled
+# stale guest memory. Every resolve over 4096 texels now calls SharedMemory::RangeWrittenByGpu on its tiled guest
+# footprint (GuestMemoryTracker::MarkGpuWritten). BOTS_GFX_RESOLVE_GPU_WRITTEN=0 turns it off.
+
+diff --git a/src/gfx/vk/memory_sync.cpp b/src/gfx/vk/memory_sync.cpp
+--- a/src/gfx/vk/memory_sync.cpp
++++ b/src/gfx/vk/memory_sync.cpp
+@@ -451,4 +451,8 @@
+   b = a;
+ }
+ 
++// wwof (patch 0303): SharedMemory::RangeWrittenByGpu marks the pages valid and GPU-written and watches them, as
++// Xenia does after its resolves. No watch ranges are registered here, so its FireWatches does nothing.
++void MemorySync::MarkGpuWritten(uint32_t start, uint32_t length) { RangeWrittenByGpu(start, length); }
++
+ }  // namespace bots::gfx::vk
+diff --git a/src/gfx/vk/memory_sync.h b/src/gfx/vk/memory_sync.h
+--- a/src/gfx/vk/memory_sync.h
++++ b/src/gfx/vk/memory_sync.h
+@@ -34,6 +34,7 @@
+   bool StreamDiagHot(uint32_t start, uint32_t length) override;  // qos (patch 0111)
+   bool RequestVertex(uint32_t start, uint32_t length) override;  // qos (patch 0112)
+   bool Unwatched(uint32_t start, uint32_t length) override;
++  void MarkGpuWritten(uint32_t start, uint32_t length) override;  // wwof (patch 0303)
+   void LogHotPages(double frames);
+   void LogStreamPages(double frames);
+ 
+diff --git a/src/gfx/vk/renderer.cpp b/src/gfx/vk/renderer.cpp
+--- a/src/gfx/vk/renderer.cpp
++++ b/src/gfx/vk/renderer.cpp
+@@ -1630,6 +1630,27 @@
+     slot = std::move(image);
+   }
+   BumpTextureMemo();
++  // wwof (patch 0303): menu and light flicker. When the CPU writes guest memory, the SDK widens the write to its
++  // 256 KB block (or BOTS_GFX_INVALIDATION_PAGES pages) to re-upload neighbouring data at once, skipping only pages
++  // marked GPU-written, and this renderer never marked its resolve destinations so. A CPU write next to a resolve
++  // image (the menu's Bink frame buffers sit right after its 1280x720 resolve; WWOF's light buffers among per-frame
++  // CPU data) was widened over it, ProcessInvalidations dropped the image from texture_at_, and the next draw sampled
++  // stale guest memory: black menu frames, flickering lights (user 5 Dec 16:05). So every resolve marks its guest
++  // footprint (32x32-texel tiles) GPU-written. Not small resolves (<= 4096 texels): those are written back into guest
++  // memory by the CPU (patch 0200), which a watch on their pages would report as a CPU write over the image.
++  // BOTS_GFX_RESOLVE_GPU_WRITTEN=0 turns it off.
++  static const bool mark_gpu_written = [] {
++    const char* v = std::getenv("BOTS_GFX_RESOLVE_GPU_WRITTEN");
++    const bool on = !(v && *v == '0');
++    REXLOG_INFO("gfx native: resolve destinations marked GPU-written {}", on ? "on" : "off (BOTS_GFX_RESOLVE_GPU_WRITTEN=0)");
++    return on;
++  }();
++  if (mark_gpu_written && tracker_ && address && uint64_t(width) * height > 4096) {
++    const rg::FormatInfo* info = rg::FormatInfo::Get(format & 0x3F);
++    const uint64_t bpb = depth_value || !info ? 4 : std::max<uint32_t>(info->bytes_per_block(), 1);
++    const uint64_t bytes = uint64_t((width + 31) / 32) * ((height + 31) / 32) * 32 * 32 * bpb;
++    tracker_->MarkGpuWritten(address, uint32_t(std::min<uint64_t>(bytes, uint64_t(64) << 20)));
++  }
+   if (depth_value) {
+     depth_texture_at_[address] = slot.get();
+   } else {
+diff --git a/src/gfx/vk/renderer.h b/src/gfx/vk/renderer.h
+--- a/src/gfx/vk/renderer.h
++++ b/src/gfx/vk/renderer.h
+@@ -68,6 +68,9 @@
+   // range holds such unprotected pages (CPU writes there aren't reported until a request finds them).
+   virtual bool RequestVertex(uint32_t start, uint32_t length) { return Request(start, length); }
+   virtual bool Unwatched(uint32_t, uint32_t) { return false; }
++  // wwof (patch 0303): a resolve wrote [start, start + length): marks its pages GPU-written in the SDK, so a CPU write
++  // next to them isn't widened over them (SharedMemory's invalidation widening skips GPU-written pages).
++  virtual void MarkGpuWritten(uint32_t, uint32_t) {}
+ };
+ 
+ class Renderer : public Pm4Sink {

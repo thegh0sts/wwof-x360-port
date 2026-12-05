@@ -18,8 +18,10 @@ set "SDK_FOLDER=%~1"
 if "%SDK_FOLDER%"=="" if exist "C:\rexglue-src-wwof\rexglue-sdk\out\install\win-amd64\lib\cmake\rexglue" set "SDK_FOLDER=C:\rexglue-src-wwof\rexglue-sdk\out\install\win-amd64"
 rem Name of the bundled SDK: bump the suffix whenever the SDK or the native renderer's patches change,
 rem so existing installs replace their SDK on the next install.
-rem wwof2 (4 Dec): native 0300-0302 (lighting, raw dumps, render-scale half pixel). wwof3: 0303. wwof4: SDK 0040 (vPos at render scale).
-set "SDK_BUNDLE=rexglue-sdk-0.10.1-wwof4-win-amd64.zip"
+rem wwof2 (4 Dec): native 0300-0302 (lighting, raw dumps, render-scale half pixel). wwof3: 0303 (since deleted).
+rem wwof4: SDK 0040 (vPos at render scale). wwof5 (5 Dec): native 0303 (resolve GPU-written, off by default) and
+rem 0304 (resolve images dropped only on exact CPU writes: menu and light flicker).
+set "SDK_BUNDLE=rexglue-sdk-0.10.1-wwof5-win-amd64.zip"
 
 if not defined SDK_ZIP if not exist "%SDK_FOLDER%\bin\rexgpu-native*.dll" if not exist "%SDK_FOLDER%\lib\rexgpu-native*.dll" (
   echo Note: no rexgpu-native DLL found in "%SDK_FOLDER%". Wanted: Weapons of Fate needs the native renderer:

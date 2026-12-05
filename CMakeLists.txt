@@ -24,6 +24,8 @@ set(WWOF_SOURCES
     src/frame_pacing.cpp
     src/pad_prompts.cpp
     src/renderer_defaults.cpp
+    src/kbm_binds.cpp
+    src/mouse_look.cpp
 )
 
 if(WIN32)

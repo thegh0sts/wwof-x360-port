@@ -61,3 +61,33 @@ texture popup_a 128 128 6A048BE4BA9A7DE2 dxt5
 draw 9 9 119 119 ps_cross fit clear
 texture popup_b 128 128 DC5411D7A27A48E3 dxt5
 draw 9 9 119 119 ps_circle fit clear
+
+# More cover moves (256x256 DXT5, texdump3, 5 Dec 17:58; user's screenshot 17:53): push cover (hands on a crate, left
+# stick + A: the stick stays, the A bead is cleared first), cover to cover (crate, arrows, a dimmed A), and the Y-then-A
+# corner moves both ways (Y bead with a yellow glow, small A under the arrows). Beads measured on the decoded dump;
+# no clear where arrows run behind the bead.
+texture tut_push_cover 256 256 A718442A48D9E734 dxt5
+draw 128 147 182 201 ps_cross fit clear
+texture tut_cover_to_cover 256 256 6B658801185E68C7 dxt5
+draw 46 159 113 226 ps_cross fit
+texture tut_corner_left 256 256 1F8B5ECA98C48B57 dxt5
+draw 183 90 249 156 ps_triangle fit
+draw 152 145 190 183 ps_cross fit
+texture tut_corner_right 256 256 BB1C9E4AEA7BC671 dxt5
+draw 7 90 73 156 ps_triangle fit
+draw 66 145 104 183 ps_cross fit
+
+# Jumps between cover pieces (256x256 DXT5, texdump4, 5 Dec 18:20): crate up, up-left, up-right and up from the
+# right, each a Y bead (yellow glow) and a small A. Our cross first, then the triangle over it where they touch.
+texture tut_jump_up 256 256 12B9A2493F19D13F dxt5
+draw 62 132 98 168 ps_cross fit
+draw 67 169 128 230 ps_triangle fit
+texture tut_jump_upleft 256 256 237B54B4B1AE440D dxt5
+draw 98 165 134 201 ps_cross fit
+draw 151 140 212 201 ps_triangle fit
+texture tut_jump_upright 256 256 3057B59B76096FE4 dxt5
+draw 121 166 157 202 ps_cross fit
+draw 47 136 108 197 ps_triangle fit
+texture tut_jump_up_right 256 256 45F5412D8AC6A26B dxt5
+draw 156 133 192 169 ps_cross fit
+draw 129 169 190 230 ps_triangle fit

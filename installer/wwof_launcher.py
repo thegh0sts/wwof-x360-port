@@ -84,7 +84,8 @@ ANISOTROPY = {TEXTURE_FILTERING[1]: 4, TEXTURE_FILTERING[2]: 8, TEXTURE_FILTERIN
 FPS = ["30", "60 (original)", "90", "120", "Uncapped"]
 FPS_RATE = {FPS[0]: 30, FPS[1]: 60, FPS[2]: 90, FPS[3]: 120, FPS[4]: 0}
 FPS_COUNTER = ["Off", "FPS", "Detailed (frame times, GPU, CPU, memory)"]
-# Controls: controller only for now (keyboard and mouse need this game's own binds and mouse look, not written yet).
+# Controls: keyboard and mouse (src/kbm_binds.cpp, src/mouse_look.cpp; --mnk_mode --mnk_mouse) is not offered here yet
+# (user, 5 Dec 18:03: removed from the launcher until it's finished); the game leaves it off.
 # Button prompts (src/pad_prompts.cpp --pad_prompts): Auto shows PlayStation buttons while a PlayStation pad is the
 # one connected (prompts/playstation.txt, our own pictures painted over the game's button sheet), Xbox otherwise.
 BUTTON_PROMPTS = ["Auto", "Xbox", "PlayStation"]
@@ -1029,8 +1030,7 @@ class SettingsView(tk.Frame):
                      "alone.")
         self._toggle(box, 3, "vibration", "Controller vibration")
         self._choice(box, 4, "button_prompts", "Button prompts", BUTTON_PROMPTS)
-        note(box, 5, "Auto: PlayStation buttons while a PlayStation controller is connected, Xbox buttons otherwise. "
-                     "Keyboard and mouse come later.")
+        note(box, 5, "Auto: PlayStation buttons while a PlayStation controller is connected, Xbox buttons otherwise.")
 
         # The same two columns as Game files: what's there on the left, the buttons on the right.
         box = self._page("Saves", scroll=False)

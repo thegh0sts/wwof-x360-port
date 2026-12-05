@@ -1,4 +1,5 @@
-# Builds the launcher / installer, WantedWeaponsOfFate.exe, on GitHub's Windows machines (as the Bourne port's).
+# Windows build: the launcher / installer, WantedWeaponsOfFate.exe, on GitHub's Windows machines (as the Bourne
+# port's). linux.yml is the Linux build.
 #
 # - Pushing a version tag (v0.2.8, ...) builds it and makes a DRAFT release for that tag with the exe attached and
 #   docs/releases/<version>.md as its notes. linux.yml adds the Linux files to the same draft. Check it, then publish
@@ -6,8 +7,10 @@
 # - Actions > Launcher > Run workflow builds it from any branch and keeps the exe as a download on the run's page
 #   (no release).
 #
-# The SDK bundle in the exe (installer\build_installer.bat's SDK_BUNDLE, with the native renderer) isn't built here:
-# it's taken from the "sdk" release, where each bundle is uploaded once when the SDK changes (installer/README.md).
+# The SDK bundle in the exe (installer\build_installer.bat's SDK_BUNDLE, with the native renderer) is taken from the
+# "sdk" release, where each bundle is kept once per SDK / renderer change (installer/README.md). When it isn't there
+# yet (a new SDK_BUNDLE name), this builds the SDK with the native renderer here (tools\build_native.bat, an hour or
+# more), packs it and uploads the bundle to the "sdk" release, so the next run downloads it instead.
 # Nothing from the game is used or made here.
 name: Launcher
 
@@ -22,6 +25,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 300
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -43,19 +47,53 @@ jobs:
           }
 
       - name: Get the SDK bundle
+        id: bundle
         shell: pwsh
         run: |
           $name = (Select-String -Path installer/build_installer.bat -Pattern 'set "SDK_BUNDLE=(.+)"').Matches[0].Groups[1].Value
-          gh release download sdk --repo "${{ github.repository }}" --pattern $name --dir sdk-bundle
-          if (-not (Test-Path "sdk-bundle/$name")) {
-            Write-Error "$name isn't on the 'sdk' release. Upload it there first (installer/README.md)."
-            exit 1
+          "name=$name" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          gh release download sdk --repo "${{ github.repository }}" --pattern $name --dir sdk-bundle 2>$null
+          if (Test-Path "sdk-bundle/$name") {
+            "SDK_ZIP=$PWD\sdk-bundle\$name" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            "found=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            Write-Host "Using $name from the 'sdk' release."
+          } else {
+            "found=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            Write-Host "$name isn't on the 'sdk' release: building the SDK here."
           }
-          "SDK_ZIP=$PWD\sdk-bundle\$name" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $global:LASTEXITCODE = 0
+
+      # Only when the bundle isn't on the "sdk" release: the SDK with Skullburglar's patches, ours and the native
+      # renderer, in the x64 Native Tools environment build_sdk.bat expects (clang from Visual Studio's LLVM tools).
+      - name: Set up the Visual Studio build environment
+        if: steps.bundle.outputs.found != 'true'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build the SDK and the native renderer
+        if: steps.bundle.outputs.found != 'true'
+        shell: cmd
+        run: |
+          where clang >nul 2>&1 || set "PATH=%VCINSTALLDIR%Tools\Llvm\x64\bin;C:\Program Files\LLVM\bin;%PATH%"
+          where clang
+          tools\build_native.bat C:\rexglue-src-wwof
 
       - name: Build WantedWeaponsOfFate.exe
         shell: cmd
         run: installer\build_installer.bat
+
+      - name: Keep the new SDK bundle on the "sdk" release
+        if: steps.bundle.outputs.found != 'true'
+        shell: pwsh
+        run: |
+          $name = "${{ steps.bundle.outputs.name }}"
+          gh release view sdk --repo "${{ github.repository }}" 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create sdk --repo "${{ github.repository }}" --title "SDK bundles" --prerelease `
+              --notes "ReXGlue SDK bundles with the native renderer, used by the launcher builds (installer/README.md)."
+          }
+          gh release upload sdk "installer/payload/sdk/$name" --repo "${{ github.repository }}" --clobber
 
       - uses: actions/upload-artifact@v4
         with:

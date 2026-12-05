@@ -2084,6 +2084,35 @@ class InstallView(tk.Frame):
         self.after(100, self.poll)
 
 
+def dark_title_bar(window):
+    """Windows: a black title bar with the launcher's text colour (user, 5 Dec). Dark mode (DWMWA_USE_IMMERSIVE_DARK_MODE,
+    20; 19 on Windows 10 before 20H1) works from Windows 10 1809; the exact colours (caption 35, text 36, border 34) from
+    Windows 11 and are ignored before. Does nothing elsewhere or if DWM refuses."""
+    if not IS_WINDOWS:
+        return
+    try:
+        window.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(window.winfo_id()) or window.winfo_id()
+        dwm = ctypes.windll.dwmapi
+
+        def put(attribute, value):
+            v = ctypes.c_int(value)
+            return dwm.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(v), ctypes.sizeof(v)) == 0
+
+        if not put(20, 1):
+            put(19, 1)
+
+        def colorref(hex_colour):  # "#rrggbb" -> 0x00bbggrr
+            r, g, b = (int(hex_colour[i:i + 2], 16) for i in (1, 3, 5))
+            return r | (g << 8) | (b << 16)
+
+        put(35, 0x000000)  # caption: black
+        put(36, colorref(FG))  # title text
+        put(34, 0x000000)  # border
+    except (AttributeError, OSError, tk.TclError, ValueError):
+        pass
+
+
 def make_root(title):
     root = tk.Tk()
     root.title(title)
@@ -2098,6 +2127,9 @@ def make_root(title):
     except tk.TclError:
         pass
     setup_style(root)
+    dark_title_bar(root)
+    # Windows 10 paints the bar only on the next frame change: once more when the window first shows.
+    root.bind("<Map>", lambda e: (dark_title_bar(root), root.unbind("<Map>")) if e.widget is root else None, add="+")
     return root
 
 

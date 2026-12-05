@@ -34,6 +34,11 @@ namespace wwof {
 void LogVersion();
 }  // namespace wwof
 
+namespace wwof::kbm_binds {
+// Wanted's keyboard and mouse binds for the SDK's keyboard/mouse pad, where still at the SDK default (kbm_binds.cpp).
+void SetDefaults();
+}  // namespace wwof::kbm_binds
+
 namespace wwof::achievements {
 // <user data>/achievements/<title id>-list.json and the icons, for a launcher's Achievements tab
 // (achievement_list.cpp).
@@ -71,6 +76,7 @@ class WwofApp : public rex::ReXApp {
   // native renderer: the SDK is built without its Xenos plugin (tools/sdk-patches/0035), so xenos / xenos-vulkan
   // work only with an SDK built with REXGLUE_BUILD_XENOS on.
   void OnPreSetup(rex::RuntimeConfig& config) override {
+    wwof::kbm_binds::SetDefaults();  // keyboard/mouse binds (src/kbm_binds.cpp)
     if (REXCVAR_GET(tracy)) rex::perf::Profiler::Startup();
     if (config.gpu_plugin.empty()) {
       config.gpu_plugin = "native";
