@@ -67,6 +67,15 @@ invalidation reaching MemorySync (e.g. PhysicalHeap::Protect / Release / 0304's 
 stale pages: if the menu is never black with =2, this is the bug (and =2's logic is the fallback fix). Pages kept by
 hash (0112 hot pages) are skipped. In-game cost: one hash per vertex page per draw, diagnostic only.
 
+**0308 first result (6 Dec 07:03, black run, wwof_218.log): 50 STALE pages, 1D965000-1D96D000 and 1D9B1000-1D9D9000
+(the menu's vertex buffers), all uploaded in one go at 7574 ms, stale 17-220 ms later, last invalidation 7559-7560 ms
+(before the upload), and every view's host page read-write.** So MakeRangeValid -> EnablePhysicalMemoryAccessCallbacks
+never write-protected those pages (or something unprotected them silently). PhysicalHeap::EnableAccessCallbacks skips
+a page whose guest page-table entry in that heap is NoAccess / ReadOnly, or whose notify bit is already set; a
+physical heap's uncommitted pages stay host read-write (protect_on_release off). 0308 extended (07:15) to log, per
+view (phys parent heap, A, C, E), the page-table state / protection / allocation, the SDK watch bit and the host
+protection, both for stale pages and for any upload that leaves a page in no write-protected view.
+
 **State of the tree tonight (not committed):** native 0305 (NaN/Inf -> 0 in resolves and float textures; harmless,
 remove if it stays unneeded), 0306 (texture memo switch, diagnostic), 0307 (vertex check, diagnostic); SDK bundle
 renamed `wwof6` in both installer scripts; keyboard prompts from the binds (`src/keyboard_prompts.cpp/.h`,
