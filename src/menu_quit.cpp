@@ -43,6 +43,7 @@ REXCVAR_DEFINE_BOOL(menu_quit, true, "UI",
 
 REX_EXTERN(__imp__sub_826B3FD0);
 REX_EXTERN(__imp__sub_82425A28);
+REX_EXTERN(__imp__sub_8269D6D0);
 
 namespace {
 
@@ -319,6 +320,23 @@ REX_HOOK_RAW(sub_82425A28) {
     if (line.rfind("wwof:", 0) == 0) REXLOG_INFO("lua {}", line);
   }
   __imp__sub_82425A28(ctx, base);
+}
+
+// luaD_throw(lua_State* r3, int errcode r4): every Lua error passes here with its message on top of the stack (the
+// game turns uncaught ones into a C++ exception and crashes). The first 40 are logged, so a crash names its cause.
+REX_HOOK_RAW(sub_8269D6D0) {
+  static int logged = 0;
+  if (logged < 40) {
+    const uint32_t L = ctx.r3.u32, top = Load32(L + 8);
+    std::string msg = "(no message)";
+    if (top >= 8 && Load32(top - 8 + 4) == 4) {
+      const uint32_t ts = Load32(top - 8), len = Load32(ts + 12);
+      msg.assign(Mem()->TranslateVirtual<const char*>(ts + 16), std::min<uint32_t>(len, 600));
+    }
+    ++logged;
+    REXLOG_WARN("lua error {}: {}", ctx.r4.s32, msg);
+  }
+  __imp__sub_8269D6D0(ctx, base);
 }
 
 // Application:quit (bound in the Application class's Lua table, sub_822A7xxx); on X360 it is an empty function.
