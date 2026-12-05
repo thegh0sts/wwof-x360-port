@@ -31,6 +31,16 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Launcher: Input device back (6 Dec 09:52)
+
+Controls > "Input device" Auto / Keyboard and mouse / Xbox controller / PlayStation controller replaces "Button
+prompts". Only the chosen device's settings show (frames swapped with grid_remove in `_input_device_changed`, as in
+007's launcher): controller = dead zone + vibration; keyboard and mouse = "Mouse sensitivity (%)" 10-300 (default
+100 -> `mnk_sensitivity` = value/100), "Invert mouse up/down" (`mouse_invert`) and a note of the default keys.
+Mapping in game_cvars: KBM -> mnk_mode + mnk_mouse true, pad_prompts auto (follows the last input); Xbox / PS ->
+pad_prompts xbox / playstation; mnk off, sensitivity 1.0, invert off for every controller choice. Old settings files
+with button_prompts carry over (OLD_BUTTON_PROMPTS). Tested offline (settings -> cvars); not yet seen on screen.
+
 ### Box-climb tutorial prompt (6 Dec 09:13-09:25)
 
 The in-world A + Y climb hint is a tutorial picture, texture 9E5482248716713F (256x256 DXT5, found in texdump5 with
@@ -202,7 +212,7 @@ the last input with `--mnk_mode`; written at startup into prompts\keyboard.txt, 
   Pillow + Arial Bold / DejaVu Sans Bold), `src/pad_prompts.cpp` (2,617; `--pad_prompts` auto/xbox/playstation,
   sets `pad_prompts_active` from rex::input::ConnectedPadStyle; no keyboard mode yet), called each frame from the
   Swap hook in `src/frame_rate.cpp` (4,217), CMakeLists (5,312: pad_prompts.cpp + target `wwof_prompts` copying
-  prompts\ beside wwof.exe), launcher (100,473: Controls > "Button prompts" Auto / Xbox / PlayStation -> pad_prompts;
+  prompts\ beside wwof.exe), launcher (100,473: Controls > "Button prompts" Auto / Xbox / PlayStation -> pad_prompts, since 6 Dec "Input device";
   new strings not translated yet), build_installer.bat (4,456: copies ..\prompts to payload\project). SDK_BUNDLE
   unchanged (no SDK / renderer change). Preview of the painted sheets made in the cloud (looked right). **To test:**
   log line "pad prompts: buttons shows PlayStation buttons (10 drawn)", menus, HUD hints, a cover tutorial, the knife

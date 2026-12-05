@@ -84,12 +84,21 @@ ANISOTROPY = {TEXTURE_FILTERING[1]: 4, TEXTURE_FILTERING[2]: 8, TEXTURE_FILTERIN
 FPS = ["30", "60 (original)", "90", "120", "Uncapped"]
 FPS_RATE = {FPS[0]: 30, FPS[1]: 60, FPS[2]: 90, FPS[3]: 120, FPS[4]: 0}
 FPS_COUNTER = ["Off", "FPS", "Detailed (frame times, GPU, CPU, memory)"]
-# Controls: keyboard and mouse (src/kbm_binds.cpp, src/mouse_look.cpp; --mnk_mode --mnk_mouse) is not offered here yet
-# (user, 5 Dec 18:03: removed from the launcher until it's finished); the game leaves it off.
-# Button prompts (src/pad_prompts.cpp --pad_prompts): Auto shows PlayStation buttons while a PlayStation pad is the
-# one connected (prompts/playstation.txt, our own pictures painted over the game's button sheet), Xbox otherwise.
-BUTTON_PROMPTS = ["Auto", "Xbox", "PlayStation"]
-PAD_PROMPTS = {"Auto": "auto", "Xbox": "xbox", "PlayStation": "playstation"}
+# Input device (Controls tab; back in the launcher 6 Dec, user, after mouse look, keyboard prompts and the title
+# menu's hold-to-quit were tested). Auto: a controller, with Xbox or PlayStation prompts to match the one connected.
+# Keyboard and mouse: --mnk_mode --mnk_mouse (src/kbm_binds.cpp keys, src/mouse_look.cpp direct mouse look); the
+# prompts follow the last input (keys from prompts/keyboard.txt, or a pad's buttons if one is used). Xbox /
+# PlayStation controller: a controller with those prompts fixed (src/pad_prompts.cpp --pad_prompts). Only the chosen
+# device's settings are shown (user 6 Dec 09:52).
+INPUT_DEVICES = ["Auto", "Keyboard and mouse", "Xbox controller", "PlayStation controller"]
+INPUT_PROMPTS = {"Auto": "auto", "Keyboard and mouse": "auto", "Xbox controller": "xbox",
+                 "PlayStation controller": "playstation"}
+# The setting before 6 Dec: button_prompts Auto / Xbox / PlayStation (controller only).
+OLD_BUTTON_PROMPTS = {"Auto": "Auto", "Xbox": "Xbox controller", "PlayStation": "PlayStation controller"}
+# Default keys (src/kbm_binds.cpp SetDefaults; keybind_* in wwof.toml change them).
+KBM_KEYS = ("W A S D move, mouse looks, left button shoots, right button aims, Shift curves a bullet (hold, steer "
+            "with the mouse, let go), Space or Enter jumps / confirms, E or Backspace takes cover / goes back, R "
+            "reloads, Q or F picks up, Tab switches weapon, T shows objectives, Esc pauses, arrow keys move in menus.")
 # Render threads (Graphics tab): 1 = the renderer alone (original), 2 = plus the draw-recording thread (native patch
 # 0093, BOTS_GFX_RECORD_THREAD), 3 = plus the texture worker (native patch 0099, BOTS_GFX_WORKER), 4 = plus the upload
 # worker (native patch 0103, BOTS_GFX_UPLOAD_WORKER). Each includes the ones before it. Auto (default, user 27 Nov)
@@ -132,7 +141,10 @@ DEFAULTS = {
     "language": "English",
     "deadzone": 0,
     "vibration": True,
-    "button_prompts": BUTTON_PROMPTS[0],
+    "input_device": "Auto",
+    # Keyboard and mouse: mouse look speed in % (mnk_sensitivity 1.0 = 100: mouse_look_scale 0.03 degrees a count).
+    "mouse_sensitivity": 100,
+    "mouse_invert": False,
     "close_on_play": True,
     # Renderer status lines every 10 s instead of every minute (BOTS_GFX_STATS_FRAMES, native 0122).
     "detailed_logs": False,
@@ -194,16 +206,20 @@ def download_file(url, dest, progress, timeout=30):
 def load_settings():
     s = dict(DEFAULTS)
     try:
-        s.update(json.loads(SETTINGS_PATH.read_text(encoding="utf-8")))
-    except (OSError, ValueError):
+        saved = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+        s.update(saved)
+        if "input_device" not in saved:  # a settings file from before 6 Dec: carry its button prompts over
+            s["input_device"] = OLD_BUTTON_PROMPTS.get(saved.get("button_prompts"), "Auto")
+    except (OSError, ValueError, AttributeError):
         pass
+    s.pop("button_prompts", None)
     for key, values in (("resolution", RESOLUTIONS), ("render_scale", SCALES), ("aa", AA), ("upscaling", UPSCALING),
                         ("texture_filtering", TEXTURE_FILTERING), ("fps", FPS), ("fps_counter", FPS_COUNTER),
                         ("render_threads", RENDER_THREADS),
-                        ("audio_buffer", AUDIO_BUFFER)):
+                        ("audio_buffer", AUDIO_BUFFER), ("input_device", INPUT_DEVICES)):
         if s.get(key) not in values:
             s[key] = DEFAULTS[key]
-    for key, lo, hi in (("brightness", 50, 200), ("deadzone", 0, 40)):
+    for key, lo, hi in (("brightness", 50, 200), ("deadzone", 0, 40), ("mouse_sensitivity", 10, 300)):
         try:
             s[key] = min(hi, max(lo, int(s[key])))
         except (TypeError, ValueError):
@@ -557,7 +573,13 @@ def game_cvars(s, screen=None) -> dict:
     c["left_stick_deadzone_percentage"] = deadzone
     c["right_stick_deadzone_percentage"] = deadzone
     c["vibration"] = bool(s.get("vibration", True))
-    c["pad_prompts"] = PAD_PROMPTS.get(s.get("button_prompts"), "auto")
+    device = s.get("input_device", "Auto")
+    kbm = device == "Keyboard and mouse"
+    c["pad_prompts"] = INPUT_PROMPTS.get(device, "auto")
+    c["mnk_mode"] = kbm
+    c["mnk_mouse"] = kbm
+    c["mnk_sensitivity"] = int(s.get("mouse_sensitivity", 100)) / 100 if kbm else 1.0
+    c["mouse_invert"] = bool(s.get("mouse_invert")) and kbm
     return c
 
 
@@ -675,7 +697,9 @@ LAUNCHER_CVARS = {
     "audio_buffer": ("audio_maxqframes",),
     "deadzone": ("left_stick_deadzone_percentage", "right_stick_deadzone_percentage"),
     "vibration": ("vibration",),
-    "button_prompts": ("pad_prompts",),
+    "input_device": ("pad_prompts", "mnk_mode", "mnk_mouse", "mnk_sensitivity", "mouse_invert"),
+    "mouse_sensitivity": ("mnk_sensitivity",),
+    "mouse_invert": ("mouse_invert",),
 }
 # Launcher settings touched since the last Play (module level: kept when the window is drawn again in another
 # language), and whether "Use the launcher's settings" asked for all of them to be written at the next Play.
@@ -1024,13 +1048,30 @@ class SettingsView(tk.Frame):
                      "step adds a little delay (Normal about 40 ms, Large 85 ms, Largest 170 ms).")
 
         box = self._page("Controls")
-        self._subheading(box, 0, "Controller")
-        self._slider(box, 1, "deadzone", "Extra stick dead zone (%)", 0, 40, 1)
-        note(box, 2, "On top of the game's own; raise it if the camera or Wesley drifts on his own. 0: the game's "
+        self._choice(box, 0, "input_device", "Input device", INPUT_DEVICES, ["Auto", "KBM", "XBOX", "PS"])
+        note(box, 1, "Auto plays with a controller, with Xbox or PlayStation buttons to match the one connected.")
+        # Only the chosen device's settings are shown: controller ones for Auto, Xbox and PlayStation, keyboard ones
+        # for keyboard and mouse (user 6 Dec).
+        pad = self.pad_settings = tk.Frame(box, bg=PANEL)
+        two_columns(pad)
+        pad.grid(row=2, column=0, columnspan=2, sticky="ew")
+        self._subheading(pad, 0, "Controller")
+        self._slider(pad, 1, "deadzone", "Extra stick dead zone (%)", 0, 40, 1)
+        note(pad, 2, "On top of the game's own; raise it if the camera or Wesley drifts on his own. 0: the game's "
                      "alone.")
-        self._toggle(box, 3, "vibration", "Controller vibration")
-        self._choice(box, 4, "button_prompts", "Button prompts", BUTTON_PROMPTS)
-        note(box, 5, "Auto: PlayStation buttons while a PlayStation controller is connected, Xbox buttons otherwise.")
+        self._toggle(pad, 3, "vibration", "Controller vibration")
+        kbm = self.kbm_settings = tk.Frame(box, bg=PANEL)
+        two_columns(kbm)
+        kbm.grid(row=3, column=0, columnspan=2, sticky="ew")
+        self._subheading(kbm, 0, "Keyboard and mouse")
+        self._slider(kbm, 1, "mouse_sensitivity", "Mouse sensitivity (%)", 10, 300, 5)
+        note(kbm, 2, "How fast the camera turns with the mouse. 100 is the default.")
+        self._toggle(kbm, 3, "mouse_invert", "Invert mouse up/down")
+        note(kbm, 4, KBM_KEYS)
+        note(kbm, 5, "The prompts show your keys, or a controller's buttons while you use one. Hold the back key "
+                     "(E) on the title menu to quit.")
+        self.vars["input_device"].trace_add("write", lambda *_: self._input_device_changed())
+        self._input_device_changed()
 
         # The same two columns as Game files: what's there on the left, the buttons on the right.
         box = self._page("Saves", scroll=False)
@@ -1359,6 +1400,14 @@ class SettingsView(tk.Frame):
         return self._buttons(parent, bg, [tr(on), tr(off)],
                              lambda: 0 if bool(v.get()) != invert else 1,
                              lambda i: v.set((i == 0) != invert), v)
+
+    def _input_device_changed(self):
+        if self.vars["input_device"].get() == "Keyboard and mouse":
+            self.pad_settings.grid_remove()
+            self.kbm_settings.grid()
+        else:
+            self.kbm_settings.grid_remove()
+            self.pad_settings.grid()
 
     def _choice(self, box, row, key, text, values, labels=None):
         """A settings row choosing one of a few values with a toggle button group. labels: shorter words for the
