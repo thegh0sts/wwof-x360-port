@@ -88,6 +88,18 @@ entry (as EnableAccessCallbacks indexes it) and a retry of EnableAccessCallbacks
 menu vertex pages left valid but unwatched. =2's logic (hash vertex pages on every request) is the fallback fix;
 the proper fix is in the SDK's EnableAccessCallbacks once the next log shows why it skips the page.
 
+**Cause found (6 Dec 07:20, wwof_235.log) and SDK fix written: `tools/sdk-patches/0041-invalidate-physical-commit.patch`
+(OWN_PATCHES wf41, SDK bundle wwof7).** Of 200 uploads that left a page unwatched, 159 were of pages free in every view
+(page-table state 0): the renderer uploads memory the game has released (a draw still pointing there), the SDK can't
+watch a free page (EnableAccessCallbacks skips no-access entries) but the shared-memory copy is marked valid anyway;
+PhysicalHeap::Release only invalidates watched pages and Alloc invalidates nothing, so when the game allocates those
+pages again (the menu's 4 KB vertex buffers in the E heap) its writes are never seen. 0041: PhysicalHeap Alloc /
+AllocFixed / AllocRange call every physical memory invalidation callback for the committed range (exact), global
+critical region taken first. The other 41 (tail 1E600000-1E628000 of the resolve image 1E291000) were committed and an
+E-only EnableAccessCallbacks retry watched them at once: probably the same race (upload while the page was being
+re-allocated); re-check after 0041. **Test:** build, 10 launches without BOTS_GFX_WATCH_CHECK (expect 0 black), one
+with =1 (expect no STALE lines). Then drop 0308's retry, keep or retire 0308, and re-tag v0.1.0.
+
 **State of the tree tonight (not committed):** native 0305 (NaN/Inf -> 0 in resolves and float textures; harmless,
 remove if it stays unneeded), 0306 (texture memo switch, diagnostic), 0307 (vertex check, diagnostic); SDK bundle
 renamed `wwof6` in both installer scripts; keyboard prompts from the binds (`src/keyboard_prompts.cpp/.h`,

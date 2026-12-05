@@ -22,7 +22,7 @@ rem wwof2 (4 Dec): native 0300-0302 (lighting, raw dumps, render-scale half pixe
 rem wwof4: SDK 0040 (vPos at render scale). wwof5 (5 Dec): native 0303 (resolve GPU-written, off by default) and
 rem 0304 (resolve images dropped only on exact CPU writes: menu and light flicker). wwof6 (5 Dec): native 0305
 rem (no NaN or infinity in resolves and float textures: black menu, blown-out lighting in some runs).
-set "SDK_BUNDLE=rexglue-sdk-0.10.1-wwof6-win-amd64.zip"
+set "SDK_BUNDLE=rexglue-sdk-0.10.1-wwof7-win-amd64.zip"
 
 if not defined SDK_ZIP if not exist "%SDK_FOLDER%\bin\rexgpu-native*.dll" if not exist "%SDK_FOLDER%\lib\rexgpu-native*.dll" (
   echo Note: no rexgpu-native DLL found in "%SDK_FOLDER%". Wanted: Weapons of Fate needs the native renderer:

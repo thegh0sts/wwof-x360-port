@@ -1,0 +1,94 @@
+wwof: committing physical memory invalidates it (the black main menu).
+
+PhysicalHeap::Release invalidates a range only where it is write-watched (Xenia issue #1559). A page the GPU's shared
+memory uploads while it is free can't be watched (its page-table entry has no access, so EnableAccessCallbacks skips
+it) but stays valid there; when the game allocates it again, the commit makes it writable and nothing is told, so
+the game's new contents never reach the GPU. In Wanted: Weapons of Fate about 1 launch in 5 had its main menu black:
+the menu's 4 KB vertex buffers (E heap, 1D965000-1D9D9000) were allocated over pages the renderer had uploaded while
+free (native diagnostic 0308, 6 Dec 2026: valid, no watch bit, host page read-write, stale 17 ms after the upload).
+Alloc / AllocFixed / AllocRange on a physical heap now call every physical memory invalidation callback for the
+committed range (exact range), with the global critical region taken before heap_mutex_ as the callbacks need.
+
+--- a/src/system/xmemory.cpp
++++ b/src/system/xmemory.cpp
+@@ -2024,6 +2024,23 @@
+   system_page_flags_.resize((system_page_count_ + 63) / 64);
+ }
+ 
++namespace {
++// wwof (own 0041): pages the GPU's shared memory copied while they were free can't be write-watched (the page table
++// says no access), yet they stay valid there; a later allocation makes them writable without telling anyone, so the
++// game's new contents are never seen (WWOF's black main menu: menu vertex buffers re-allocated over freed pages the
++// renderer had uploaded). Committing physical memory now invalidates it in every invalidation callback, exactly.
++void InvalidateCommittedPhysical(
++    const std::vector<std::pair<Memory::PhysicalMemoryInvalidationCallback, void*>*>& callbacks,
++    uint32_t physical_address, uint32_t length) {
++  if (!length) {
++    return;
++  }
++  for (auto* callback : callbacks) {
++    callback->first(callback->second, physical_address, length, true);
++  }
++}
++}  // namespace
++
+ bool PhysicalHeap::Alloc(uint32_t size, uint32_t alignment, uint32_t allocation_type,
+                          uint32_t protect, bool top_down, uint32_t* out_address) {
+   *out_address = 0;
+@@ -2038,6 +2055,8 @@
+ 
+   // Global critical region before heap_mutex_ - see
+   // AcquireHostPageReconcileLock for why the order matters.
++  // wwof (own 0041): always taken here, for the commit invalidation below.
++  auto commit_invalidation_lock = global_critical_region_.Acquire();
+   auto global_lock = AcquireHostPageReconcileLock();
+   std::lock_guard<std::recursive_mutex> heap_lock(heap_mutex_);
+ 
+@@ -2060,6 +2079,9 @@
+     return false;
+   }
+   *out_address = address;
++  if (allocation_type & memory::kMemoryAllocationCommit) {  // wwof (own 0041)
++    InvalidateCommittedPhysical(memory_->physical_memory_invalidation_callbacks_, parent_address, size);
++  }
+   return true;
+ }
+ 
+@@ -2071,6 +2093,8 @@
+ 
+   // Global critical region before heap_mutex_ - see
+   // AcquireHostPageReconcileLock for why the order matters.
++  // wwof (own 0041): always taken here, for the commit invalidation below.
++  auto commit_invalidation_lock = global_critical_region_.Acquire();
+   auto global_lock = AcquireHostPageReconcileLock();
+   std::lock_guard<std::recursive_mutex> heap_lock(heap_mutex_);
+ 
+@@ -2092,6 +2116,9 @@
+     // TODO(benvanik): don't leak parent memory.
+     return false;
+   }
++  if (allocation_type & memory::kMemoryAllocationCommit) {  // wwof (own 0041)
++    InvalidateCommittedPhysical(memory_->physical_memory_invalidation_callbacks_, parent_base_address, size);
++  }
+ 
+   return true;
+ }
+@@ -2107,6 +2134,8 @@
+ 
+   // Global critical region before heap_mutex_ - see
+   // AcquireHostPageReconcileLock for why the order matters.
++  // wwof (own 0041): always taken here, for the commit invalidation below.
++  auto commit_invalidation_lock = global_critical_region_.Acquire();
+   auto global_lock = AcquireHostPageReconcileLock();
+   std::lock_guard<std::recursive_mutex> heap_lock(heap_mutex_);
+ 
+@@ -2131,6 +2160,9 @@
+     return false;
+   }
+   *out_address = address;
++  if (allocation_type & memory::kMemoryAllocationCommit) {  // wwof (own 0041)
++    InvalidateCommittedPhysical(memory_->physical_memory_invalidation_callbacks_, parent_address, size);
++  }
+   return true;
+ }
+ 
