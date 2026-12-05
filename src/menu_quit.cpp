@@ -74,13 +74,31 @@ local wwof_string = string
 local wwof_quit_shown = false
 
 local wwof_configured_title = false
+-- A node's _name is an Idstring (a table in this build), not a Lua string.
+local wwof_title_ids = nil
+local function wwof_is_title_name(n)
+	if n == "start_menu" or n == "first_start_menu" then return true end
+	if Idstring then
+		if not wwof_title_ids then
+			local ok, a, b = pcall(function() return Idstring("start_menu"), Idstring("first_start_menu") end)
+			wwof_title_ids = ok and {a, b} or {}
+		end
+		if (wwof_title_ids[1] and n == wwof_title_ids[1]) or (wwof_title_ids[2] and n == wwof_title_ids[2]) then
+			return true
+		end
+	end
+	local ok, s = pcall(function() return n:s() end)
+	if ok then return s == "start_menu" or s == "first_start_menu" end
+	return false
+end
 local function wwof_on_title()
 	local m = managers and managers.menu
 	local u = m and rawget(m, "_active_unit")
 	local n = u and rawget(u, "_name")
-	wwof_say("active node " .. tostring(n) .. " (" .. tostring(u) .. ")")
 	if n == nil then return wwof_configured_title end
-	return n == "start_menu" or n == "first_start_menu"
+	local title = wwof_is_title_name(n)
+	wwof_say("active node " .. tostring(n) .. " title " .. tostring(title))
+	return title
 end
 
 local function wwof_quit_text()
@@ -94,7 +112,8 @@ end
 
 local wwof_set_back_visible = set_back_button_visible
 local function wwof_back_visible(value)
-	local quit = (not value) and wwof_on_title() and true or false
+	-- On the title menu B never goes back, whatever the game asks for: QUIT there.
+	local quit = wwof_on_title() and true or false
 	wwof_say("set_back_button_visible " .. tostring(value) .. " title " .. tostring(quit))
 	if quit and not wwof_quit_shown then
 		wwof_back_text = back_label:text()
