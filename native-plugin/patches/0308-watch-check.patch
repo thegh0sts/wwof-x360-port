@@ -123,7 +123,7 @@ later, no invalidation after the upload, every view's host page read-write.
      if (!renderer_.UploadGuestMemory(page << page_log2, n << page_log2)) {
        ok = false;
      } else {
-@@ -484,4 +521,129 @@
+@@ -484,4 +521,150 @@
    exact_writes_.clear();
  }
  
@@ -136,7 +136,22 @@ later, no invalidation after the upload, every view's host page read-write.
 +// The SDK keeps a physical heap's per-host-page watch bit protected; this only re-exports the query (no members).
 +struct WatchPeek : rex::memory::PhysicalHeap {
 +  using rex::memory::PhysicalHeap::IsHostPageWriteWatched;
++  using rex::memory::PhysicalHeap::page_table_;
++  using rex::memory::PhysicalHeap::page_size_shift_;
 +};
++
++// The E heap's raw page-table entry for a physical page, indexed as PhysicalHeap::EnableAccessCallbacks does.
++std::string RawEntry(rex::memory::Memory& memory, uint32_t physical) {
++  auto* heap = static_cast<const WatchPeek*>(static_cast<rex::memory::PhysicalHeap*>(memory.LookupHeap(0xE0000000u)));
++  const uint32_t host_page = physical >> 12;  // heap-relative (physical - 0x1000) + host offset 0x1000
++  const uint32_t guest_page = (host_page * 0x1000u - 0x1000u) >> heap->page_size_shift_;
++  if (guest_page >= heap->page_table_.size()) return "out of range";
++  const rex::memory::PageEntry entry = heap->page_table_[guest_page];
++  return fmt::format("E entry #{:X}: state {} protect {:X} alloc-protect {:X} base {:05X} pages {} bit {}", guest_page,
++                     uint32_t(entry.state), uint32_t(entry.current_protect), uint32_t(entry.allocation_protect),
++                     uint32_t(entry.base_address), uint32_t(entry.region_page_count),
++                     heap->IsHostPageWriteWatched(host_page) ? 1 : 0);
++}
 +
 +// One guest view of a physical page: its page-table entry (state c=commit r=reserve -=free, protect r/w/n=no-cache
 +// /c=write-combine), the SDK's watch bit for the host page and the host page's protection.
@@ -210,6 +225,12 @@ later, no invalidation after the upload, every view's host page read-write.
 +                  DescribeView(mem, "A", 0xA0000000u + address, address, true, base + 0xA0000000u + address),
 +                  DescribeView(mem, "C", 0xC0000000u + address, address, true, base + 0xC0000000u + address),
 +                  DescribeView(mem, "E", 0xE0000000u + address - 0x1000u, address, true, base + 0xE0000000u + address));
++      // Ask the E heap again, by itself, and see whether that protects the page.
++      const std::string before = RawEntry(mem, address);
++      static_cast<rex::memory::PhysicalHeap*>(mem.LookupHeap(0xE0000000u))
++          ->EnableAccessCallbacks(address, 1u << page_size_log2(), true, false);
++      REXLOG_WARN("gfx watch check:   {:08X} retry on E alone: before [{}], after [{}] host {}", address, before,
++                  RawEntry(mem, address), ViewProtection(base + 0xE0000000u + address));
 +    }
 +  }
 +}

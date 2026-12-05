@@ -76,6 +76,15 @@ physical heap's uncommitted pages stay host read-write (protect_on_release off).
 view (phys parent heap, A, C, E), the page-table state / protection / allocation, the SDK watch bit and the host
 protection, both for stale pages and for any upload that leaves a page in no write-protected view.
 
+**0308 round 2 (6 Dec 07:10, wwof_219-232):** =1 runs 219-223 (223 black: 50 stale pages again, 1D965000-1D9D9000);
+=2 runs 224-232 (stale pages caught and re-uploaded in 224, 225, 229). Stale page detail: **each is its own 4 KB
+allocation in the E heap (E alloc FD9D8000+1000 for 1D9D9000, committed, protect rw+write-combine), the SDK's watch
+bit is clear and the E host page is read-write, right after MakeRangeValid**; A and C views free. So
+PhysicalHeap::EnableAccessCallbacks did not protect a committed, writable E page and did not set its bit. Also seen in
+good runs: the resolve image 1E291000+398000 (E alloc FE290000) uploads with pages 1E600000-1E628000 unwatched, and
+freed pages (all views free) uploaded unwatched (expected). Next build adds, per unwatched upload, the raw E page-table
+entry (as EnableAccessCallbacks indexes it) and a retry of EnableAccessCallbacks on the E heap alone.
+
 **State of the tree tonight (not committed):** native 0305 (NaN/Inf -> 0 in resolves and float textures; harmless,
 remove if it stays unneeded), 0306 (texture memo switch, diagnostic), 0307 (vertex check, diagnostic); SDK bundle
 renamed `wwof6` in both installer scripts; keyboard prompts from the binds (`src/keyboard_prompts.cpp/.h`,
