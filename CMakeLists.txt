@@ -27,6 +27,7 @@ set(WWOF_SOURCES
     src/renderer_defaults.cpp
     src/kbm_binds.cpp
     src/mouse_look.cpp
+    src/menu_quit.cpp
 )
 
 if(WIN32)

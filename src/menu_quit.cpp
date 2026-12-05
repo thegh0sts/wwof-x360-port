@@ -1,0 +1,175 @@
+// wwof - "QUIT GAME (B)" under "SELECT (A)" on the title menu (--menu_quit, on by default).
+//
+// The Xbox 360 game has no way out: the PC build's quit item is still in the menu data (data\menu\menues.xmb, item
+// mnm_exit_demo "QUIT$NL;GAME" with platform="WIN32") and so is its code (MainMenuManager:quit_game shows the
+// "warning_quit" popup, "Are you sure you want to quit the game?", whose Yes calls Application:quit), but the item is
+// filtered out on X360 and the engine's Application:quit is an empty function there.
+//
+// What this does:
+//   - The title menu's prompt panel (db\gui\m\main_menu_node_front.xml) already has a back button under the select
+//     button, hidden on the title menu (back is not allowed there). Its script is plain Lua inside the gui file; when
+//     the Lua parser (luaY_parser, sub_826B3FD0) is handed that script we append a few lines to it, which:
+//       * show the back button on the title menu (MenuNode _name "start_menu" / "first_start_menu") with the text of
+//         mnm_exit_demo on one line ("QUIT GAME") and the B glyph from the back button's own text;
+//       * make MainMenuManager:back on the title menu call MainMenuManager:quit_game (the confirmation popup) instead
+//         of doing nothing. Everywhere else B works as before.
+//   - Application:quit (sub_82285700, a bare blr on X360) closes the window like the close button.
+// Found 6 Dec 2026 (menues.xmb parsed, MainMenuManager.luc disassembled: back is main/114, quit_game main/50, the
+// platform filter main/33; f_parser sub_826B40B8 picks luaU_undump sub_826AC888 or luaY_parser sub_826B3FD0).
+
+#include "generated/default/wwof_pch.h"
+
+#include <cstdint>
+#include <cstring>
+#include <mutex>
+#include <string>
+
+#include <rex/cvar.h>
+#include <rex/hook.h>
+#include <rex/logging.h>
+#include <rex/runtime.h>
+#include <rex/system/kernel_state.h>
+#include <rex/system/xmemory.h>
+#include <rex/ui/window.h>
+#include <rex/ui/windowed_app_context.h>
+
+REXCVAR_DEFINE_BOOL(menu_quit, true, "UI", "QUIT GAME (B) under SELECT on the title menu; Application:quit closes the game");
+
+REX_EXTERN(__imp__sub_826B3FD0);
+
+namespace {
+
+rex::memory::Memory* Mem() { return rex::system::kernel_state()->memory(); }
+
+uint32_t Load32(uint32_t guest) { return __builtin_bswap32(*Mem()->TranslateVirtual<const uint32_t*>(guest)); }
+void Store32(uint32_t guest, uint32_t v) { *Mem()->TranslateVirtual<uint32_t*>(guest) = __builtin_bswap32(v); }
+
+// Appended to the title menu prompt panel's script (runs in that script's environment, after its own functions).
+constexpr const char kScriptTail[] = R"LUA(
+
+-- wwof (src/menu_quit.cpp): QUIT GAME under SELECT on the title menu, B opens the game's quit popup.
+local wwof_back_text = nil
+local wwof_quit_shown = false
+
+local function wwof_on_title()
+	local m = managers and managers.menu
+	local u = m and rawget(m, "_active_unit")
+	local n = u and rawget(u, "_name")
+	return n == "start_menu" or n == "first_start_menu"
+end
+
+local function wwof_quit_text()
+	local quit = Localizer:lookup("mnm_exit_demo") or "QUIT GAME"
+	quit = string.gsub(quit, "%$NL;", " ")
+	quit = string.gsub(quit, "%s*\n%s*", " ")
+	local button = string.match(wwof_back_text or "", "(%S+)%s*$") or ""
+	return quit .. " " .. button
+end
+
+local wwof_set_back_visible = set_back_button_visible
+function set_back_button_visible(o, value)
+	local quit = (not value) and wwof_on_title()
+	if quit and not wwof_quit_shown then
+		wwof_back_text = back_label:text()
+		wwof_quit_shown = true
+		set_back_button_text(nil, nil, wwof_quit_text())
+	elseif (not quit) and wwof_quit_shown then
+		wwof_quit_shown = false
+		set_back_button_text(nil, nil, wwof_back_text)
+	end
+	return wwof_set_back_visible(o, value or quit)
+end
+
+if MainMenuManager and not rawget(MainMenuManager, "_wwof_back") then
+	local back = MainMenuManager.back
+	MainMenuManager._wwof_back = back
+	MainMenuManager.back = function(self, ...)
+		if self._active and self._active_unit and not self:is_showing_popup() and not transition_in_progress
+				and not self._fade_to_black and not self._active_unit:is_back_allowed() then
+			local n = rawget(self._active_unit, "_name")
+			if n == "start_menu" or n == "first_start_menu" then
+				self:quit_game()
+				return
+			end
+		end
+		return back(self, ...)
+	end
+end
+)LUA";
+
+// The prompt panel script: these two only appear together there.
+constexpr const char kMarkA[] = "function set_back_button_visible(";
+constexpr const char kMarkB[] = "update_profile_panel(";
+
+struct Patched {
+  uint32_t original_size = 0;
+  uint64_t original_hash = 0;
+  uint32_t address = 0, size = 0;
+};
+std::mutex g_lock;
+Patched g_patched;
+
+uint64_t Hash(const char* p, uint32_t n) {
+  uint64_t h = 1469598103934665603ull;
+  for (uint32_t i = 0; i < n; ++i) h = (h ^ uint8_t(p[i])) * 1099511628211ull;
+  return h;
+}
+
+bool Contains(const char* p, uint32_t n, const char* mark) {
+  const size_t m = std::strlen(mark);
+  if (n < m) return false;
+  for (uint32_t i = 0; i + m <= n; ++i) {
+    if (p[i] == mark[0] && std::memcmp(p + i, mark, m) == 0) return true;
+  }
+  return false;
+}
+
+// ZIO (Lua 5.1, 32-bit guest): size_t n @0, const char* p @4. At luaY_parser's entry luaZ_lookahead has filled it:
+// for a script loaded from memory (luaL_loadbuffer's getS) p..p+n is the whole text and the reader has nothing more.
+void PatchScript(uint32_t zio) {
+  const uint32_t n = Load32(zio), p = Load32(zio + 4);
+  if (!n || !p || n > 1u << 20) return;
+  const char* text = Mem()->TranslateVirtual<const char*>(p);
+  if (!Contains(text, n, kMarkA) || !Contains(text, n, kMarkB)) return;
+  const uint64_t hash = Hash(text, n);
+  std::lock_guard<std::mutex> guard(g_lock);
+  if (!g_patched.address || g_patched.original_size != n || g_patched.original_hash != hash) {
+    if (g_patched.address) Mem()->SystemHeapFree(g_patched.address);
+    const uint32_t size = n + uint32_t(sizeof(kScriptTail) - 1);
+    const uint32_t address = Mem()->SystemHeapAlloc(size);
+    if (!address) {
+      REXLOG_WARN("menu_quit: no guest memory for the title menu script ({} bytes)", size);
+      g_patched = {};
+      return;
+    }
+    char* out = Mem()->TranslateVirtual<char*>(address);
+    std::memcpy(out, text, n);
+    std::memcpy(out + n, kScriptTail, sizeof(kScriptTail) - 1);
+    g_patched = {n, hash, address, size};
+    REXLOG_INFO("menu_quit: title menu prompt script ({} bytes) gets QUIT GAME under SELECT", n);
+  }
+  Store32(zio, g_patched.size);
+  Store32(zio + 4, g_patched.address);
+}
+
+void RequestQuit() {
+  REXLOG_INFO("menu_quit: Application:quit, closing the game");
+  auto* runtime = rex::Runtime::instance();
+  if (!runtime) return;
+  auto* window = runtime->display_window();
+  auto* app = runtime->app_context();
+  if (window && app) app->CallInUIThread([window] { window->RequestClose(); });
+}
+
+}  // namespace
+
+// luaY_parser(lua_State* r3, ZIO* r4, Mbuffer* r5, const char* name r6): compiles a text chunk.
+REX_HOOK_RAW(sub_826B3FD0) {
+  if (REXCVAR_GET(menu_quit)) PatchScript(ctx.r4.u32);
+  __imp__sub_826B3FD0(ctx, base);
+}
+
+// Application:quit (bound in the Application class's Lua table, sub_822A7xxx); on X360 it is an empty function.
+REX_HOOK_RAW(sub_82285700) {
+  if (REXCVAR_GET(menu_quit)) RequestQuit();
+}
