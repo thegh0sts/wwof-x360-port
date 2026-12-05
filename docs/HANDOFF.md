@@ -84,6 +84,9 @@ PhysicalHeap::EnableAccessCallbacks did not protect a committed, writable E page
 good runs: the resolve image 1E291000+398000 (E alloc FE290000) uploads with pages 1E600000-1E628000 unwatched, and
 freed pages (all views free) uploaded unwatched (expected). Next build adds, per unwatched upload, the raw E page-table
 entry (as EnableAccessCallbacks indexes it) and a retry of EnableAccessCallbacks on the E heap alone.
+**=2 result (user 07:16): 0 black of 10** (stale pages were caught and re-uploaded in 3 of them). Confirms the cause:
+menu vertex pages left valid but unwatched. =2's logic (hash vertex pages on every request) is the fallback fix;
+the proper fix is in the SDK's EnableAccessCallbacks once the next log shows why it skips the page.
 
 **State of the tree tonight (not committed):** native 0305 (NaN/Inf -> 0 in resolves and float textures; harmless,
 remove if it stays unneeded), 0306 (texture memo switch, diagnostic), 0307 (vertex check, diagnostic); SDK bundle
