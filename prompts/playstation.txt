@@ -92,5 +92,7 @@ texture tut_jump_up_right 256 256 45F5412D8AC6A26B dxt5
 draw 156 133 192 169 ps_cross fit
 draw 129 169 190 230 ps_triangle fit
 texture tut_box_climb 256 256 9E5482248716713F dxt5
+draw 90 172 131 215 - fit clear_round
+draw 122 150 204 234 - fit clear_round
 draw 92 175 128 211 ps_cross fit
 draw 133 158 194 219 ps_triangle fit

@@ -8,6 +8,7 @@
 # picture: a whole picture (tutorials), where a wide key (SPACE, SHIFT) may grow sideways past its rect, away from the
 # texture's other buttons; elsewhere (the button sheets, cells the game crops) a key stays inside its rect.
 # glow: a red glow around the key (the knife takedown and grab).
+# erase <x0> <y0> <x1> <y1>: clear the ellipse in the rect first (a bead and its glow; renderer patch 0310).
 # Rects: playstation.txt's, plus the D-pad and stick cells measured from the texture dumps (5 Dec, kbm preview).
 
 
@@ -118,5 +119,7 @@ draw 129 169 190 230 @y fit
 
 # Climbing onto a box (tutorial / cargo hold, 6 Dec dump texdump5): A (green, small) and Y (gold, glowing) beads.
 texture tut_box_climb 256 256 9E5482248716713F dxt5 picture
+erase 90 172 131 215
+erase 122 150 204 234
 draw 92 175 128 211 @a fit
 draw 133 158 194 219 @y fit

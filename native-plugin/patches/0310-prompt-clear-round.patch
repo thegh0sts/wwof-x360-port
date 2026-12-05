@@ -1,0 +1,51 @@
+wwof: "clear_round" in the prompt lists (6 Dec 2026).
+
+draw <rect> - fit clear_round clears the ellipse inscribed in the rect (soft edge over about two texels) instead of
+the whole rect. On the tutorial pictures a round Xbox bead with its glow sits on arrows and outlines: a key or
+PlayStation button fitted over it left the bead's rim and glow showing (user 6 Dec 09:19, box-climb tutorial), and a
+rect clear would cut the picture around it.
+
+--- a/src/gfx/prompt_atlas.cpp
++++ b/src/gfx/prompt_atlas.cpp
+@@ -255,6 +255,7 @@
+   int x0, y0, x1, y1;
+   std::string image;
+   bool stretch = false, clear = false;
++  bool clear_round = false;  // wwof (patch 0310): clear the ellipse inscribed in the rect, soft-edged
+ };
+ 
+ struct PadSheet {
+@@ -363,7 +364,10 @@
+           std::string mode, extra;
+           if (!(in >> draw.x0 >> draw.y0 >> draw.x1 >> draw.y1 >> draw.image >> mode)) continue;
+           draw.stretch = mode == "stretch";
+-          while (in >> extra) draw.clear |= extra == "clear";
++          while (in >> extra) {
++            draw.clear |= extra == "clear";
++            draw.clear_round |= extra == "clear_round";  // wwof (patch 0310)
++          }
+           c.sheets.back().draws.push_back(draw);
+           if (draw.image == "-") {
+             c.images.emplace(draw.image, PadImage{});  // clear only
+@@ -468,6 +472,21 @@
+         q[0] = q[1] = q[2] = 255, q[3] = 0;  // the sheets' transparent texels are white
+       }
+   }
++  // wwof (patch 0310): a round button (a bead with its glow) on a picture is cleared as an ellipse, so the picture
++  // around it (arrows, outlines) survives where a rect clear would cut it; the edge fades over about two texels.
++  if (d.clear_round) {
++    const float cx = (d.x0 + d.x1) * 0.5f, cy = (d.y0 + d.y1) * 0.5f;
++    const float rx = std::max((d.x1 - d.x0) * 0.5f, 1.0f), ry = std::max((d.y1 - d.y0) * 0.5f, 1.0f);
++    for (int y = std::max(d.y0, 0); y < std::min(d.y1, int(height)); ++y)
++      for (int x = std::max(d.x0, 0); x < std::min(d.x1, int(width)); ++x) {
++        const float dx = (x + 0.5f - cx) / rx, dy = (y + 0.5f - cy) / ry;
++        const float edge = (std::sqrt(dx * dx + dy * dy) - 1.0f) * std::min(rx, ry);  // texels outside the ellipse
++        if (edge >= 0.0f) continue;
++        const float keep = std::clamp((edge + 2.0f) / 2.0f, 0.0f, 1.0f);
++        uint8_t* q = &out[(size_t(y) * width + x) * 4];
++        q[3] = uint8_t(q[3] * keep + 0.5f);
++      }
++  }
+   if (image.rgba.empty() || w <= 0 || h <= 0) return;
+   for (int y = std::max(int(std::floor(oy)), 0); y < std::min(int(std::ceil(oy + h)), int(height)); ++y) {
+     for (int x = std::max(int(std::floor(ox)), 0); x < std::min(int(std::ceil(ox + w)), int(width)); ++x) {

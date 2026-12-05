@@ -15,6 +15,8 @@
 // - @dpad / @lstick (the D-pad or stick on its own): the four keys as an inverted T.
 // - "glow": a red glow (kb/glow_red) over the rect, the key a little smaller inside it.
 // - "clear": the rect is cleared first (a clear-only line), then the keys are drawn.
+// - "erase <x0> <y0> <x1> <y1>" lines: the ellipse inside the rect is cleared (a round bead and its glow on a
+//   tutorial picture, so its rim doesn't show around the key; renderer patch 0310). Put them before the draws.
 // keyboard.txt is rewritten only when it changes; the renderer reads it once, when the first prompt texture loads,
 // so a rebind from the settings screen shows after a restart.
 #ifndef WWOF_KEYBOARD_PROMPTS_TEST
@@ -60,6 +62,7 @@ struct Draw {
   std::string button;
   std::string mode;
   bool clear = false, glow = false;
+  bool erase = false;  // "erase" line: the ellipse in the rect is cleared (renderer patch 0310's clear_round)
 };
 
 std::string Trim(std::string s) {
@@ -122,6 +125,10 @@ struct Builder {
     for (size_t i = 0; i < draws.size(); ++i) {
       const Draw& d = draws[i];
       Rect r = d.rect;
+      if (d.erase) {
+        Line(r, "-", "fit clear_round", false);
+        continue;
+      }
       if (d.clear) Line(r, "-", "fit", true);
       if (d.button == "dpad" || d.button == "lstick") {
         Cluster(r, d.button);
@@ -206,6 +213,11 @@ std::string Build(const std::string& layout, const KeyOf& key_of, const SizeOf& 
       picture = false;
       while (words >> word) picture |= word == "picture";
       header = "texture " + name + ' ' + std::to_string(tex_w) + ' ' + std::to_string(tex_h) + ' ' + hash + ' ' + format;
+    } else if (kind == "erase" && !header.empty()) {
+      Draw d;
+      d.erase = true;
+      words >> d.rect.x0 >> d.rect.y0 >> d.rect.x1 >> d.rect.y1;
+      draws.push_back(d);
     } else if (kind == "draw" && !header.empty()) {
       Draw d;
       std::string button, word;

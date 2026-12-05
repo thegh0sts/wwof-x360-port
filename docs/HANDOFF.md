@@ -31,6 +31,15 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Box-climb tutorial prompt (6 Dec 09:13-09:25)
+
+The in-world A + Y climb hint is a tutorial picture, texture 9E5482248716713F (256x256 DXT5, found in texdump5 with
+the new tools/texdump_sheet.py), now in keyboard_layout.txt and playstation.txt. The Xbox beads' rims and glows
+showed around the keys (user 09:19): new native patch `0310-prompt-clear-round.patch` adds `clear_round` (clears the
+ellipse inscribed in the rect, soft edge) and keyboard_layout.txt has `erase x0 y0 x1 y1` lines that become it; the
+box-climb texture erases (90,172)-(131,215) and (122,150)-(204,234) first. The other tutorial pictures (cover, jump)
+have the same rims: measure and add erase lines there too. Renderer change: SDK bundle still wwof7 (not released).
+
 ### Title menu QUIT GAME (HOLD): WORKS (user 09:06, keyboard; holding E closed the game): `src/menu_quit.cpp`, `--menu_quit` (default on)
 
 User: a quit button under the SELECT prompt. The PC quit item is still in data\menu\menues.xmb (mnm_exit_demo
