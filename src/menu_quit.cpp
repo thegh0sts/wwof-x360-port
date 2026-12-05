@@ -108,7 +108,13 @@ local function wwof_on_title()
 	-- it's told by its back rule instead: in data\menu\menues.xmb only first_start_menu, start_menu and death_menu
 	-- don't allow back, and death_menu (in a level) has a string name.
 	local title = wwof_is_title_name(n)
-	if not title and n ~= "death_menu" and rawget(u, "_back_allowed") == false then title = true end
+	if not title and n ~= "death_menu" then
+		local b = rawget(u, "_back_allowed")
+		local allowed = (b ~= false and b ~= "false")
+		if u.is_back_allowed then allowed = u:is_back_allowed() and true or false end
+		wwof_say("back rule " .. tostring(b) .. " allowed " .. tostring(allowed))
+		if not allowed then title = true end
+	end
 	wwof_say("active node " .. tostring(n) .. " title " .. tostring(title))
 	return title
 end
