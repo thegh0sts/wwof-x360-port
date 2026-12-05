@@ -123,3 +123,14 @@ erase 90 172 131 215
 erase 122 150 204 234
 draw 92 175 128 211 @a fit
 draw 133 158 194 219 @y fit
+
+# Animated red B (a mash / press-B prompt, 6 Dec dump texdump6): three frames of the same bead, each erased first.
+texture b_pulse_1 256 256 67CF2B9AF5D16E1D dxt5 picture
+erase 60 80 199 184
+draw 75 93 183 169 @b fit
+texture b_pulse_2 256 256 EEF5AE3ABB4890E7 dxt5 picture
+erase 52 75 209 199
+draw 72 94 185 179 @b fit
+texture b_pulse_3 256 256 FD7591FD41547898 dxt5 picture
+erase 66 86 193 174
+draw 76 93 183 167 @b fit

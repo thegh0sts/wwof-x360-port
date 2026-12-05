@@ -96,3 +96,13 @@ draw 90 172 131 215 - fit clear_round
 draw 122 150 204 234 - fit clear_round
 draw 92 175 128 211 ps_cross fit
 draw 133 158 194 219 ps_triangle fit
+
+texture b_pulse_1 256 256 67CF2B9AF5D16E1D dxt5
+draw 60 80 199 184 - fit clear_round
+draw 75 93 183 169 ps_circle fit
+texture b_pulse_2 256 256 EEF5AE3ABB4890E7 dxt5
+draw 52 75 209 199 - fit clear_round
+draw 72 94 185 179 ps_circle fit
+texture b_pulse_3 256 256 FD7591FD41547898 dxt5
+draw 66 86 193 174 - fit clear_round
+draw 76 93 183 167 ps_circle fit
