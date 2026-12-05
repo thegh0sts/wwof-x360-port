@@ -24,6 +24,7 @@
 #include "generated/default/wwof_pch.h"
 
 #include <cstdint>
+#include <algorithm>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -41,6 +42,7 @@ REXCVAR_DEFINE_BOOL(menu_quit, true, "UI",
                     "QUIT GAME (HOLD) under SELECT on the title menu: holding B for a second closes the game");
 
 REX_EXTERN(__imp__sub_826B3FD0);
+REX_EXTERN(__imp__sub_8269C948);
 
 namespace {
 
@@ -53,13 +55,23 @@ void Store32(uint32_t guest, uint32_t v) { *Mem()->TranslateVirtual<uint32_t*>(g
 constexpr const char kScriptTail[] = R"LUA(
 
 -- wwof (src/menu_quit.cpp): QUIT GAME (HOLD) under SELECT on the title menu; holding B for a second quits.
+-- print("wwof: ...") lines go to the game's log (the C++ side hooks Lua's print).
 local wwof_back_text = nil
+local wwof_said = {}
+local function wwof_say(key, ...)
+	if wwof_said[key] then return end
+	wwof_said[key] = true
+	print("wwof: menu_quit " .. key, ...)
+end
+wwof_say("script loaded", MainMenuManager and "MainMenuManager found" or "no MainMenuManager")
 local wwof_quit_shown = false
 
+local wwof_configured_title = false
 local function wwof_on_title()
 	local m = managers and managers.menu
 	local u = m and rawget(m, "_active_unit")
 	local n = u and rawget(u, "_name")
+	if n == nil then return wwof_configured_title end
 	return n == "start_menu" or n == "first_start_menu"
 end
 
@@ -74,6 +86,7 @@ end
 local wwof_set_back_visible = set_back_button_visible
 function set_back_button_visible(o, value)
 	local quit = (not value) and wwof_on_title() and true or false
+	wwof_say("set_back_button_visible " .. tostring(value) .. " title " .. tostring(quit))
 	if quit and not wwof_quit_shown then
 		wwof_back_text = back_label:text()
 		wwof_quit_shown = true
@@ -83,6 +96,18 @@ function set_back_button_visible(o, value)
 		set_back_button_text(nil, nil, wwof_back_text)
 	end
 	return wwof_set_back_visible(o, value or quit)
+end
+
+-- configure runs when the panel is made, for the first node (the title menu): show QUIT there at once.
+local wwof_configure = configure
+function configure(t)
+	wwof_configure(t)
+	local m = managers and managers.menu
+	local u = m and rawget(m, "_active_unit")
+	wwof_say("configure", "back_allowed", tostring(t and t.back_allowed), "name", tostring(t and t.name),
+		"active", tostring(u and rawget(u, "_name")))
+	wwof_configured_title = t and not t.back_allowed and true or false
+	if wwof_configured_title then set_back_button_visible(nil, false) end
 end
 
 -- Called every frame while the title menu is up: the title menu is the first node, opened before this panel exists,
@@ -102,11 +127,11 @@ if MainMenuManager and not rawget(MainMenuManager, "_wwof_update") then
 	local update = MainMenuManager.update
 	MainMenuManager._wwof_update = update
 	local armed, held_for, shown = false, 0, 0
-	MainMenuManager.update = function(self, t, dt, ...)
-		local r = update(self, t, dt, ...)
+	local function wwof_hold(self, t, dt)
 		local held = false
 		local title = self._active and self._active_unit and wwof_on_title() and not self:is_showing_popup()
 				and not transition_in_progress and not self._fade_to_black
+		if title then wwof_say("title menu seen by update") end
 		if title and self._front_panel then self._front_panel:script():wwof_sync() end
 		if title and self._controller then
 			held = self._controller:get_input_bool("cancel") and true or false
@@ -129,6 +154,12 @@ if MainMenuManager and not rawget(MainMenuManager, "_wwof_update") then
 			if shown > 0 and self._front_panel then self._front_panel:script():wwof_quit_progress(0) end
 			shown = 0
 		end
+	end
+	MainMenuManager.update = function(self, t, dt, ...)
+		local r = update(self, t, dt, ...)
+		wwof_say("update runs")
+		local ok, err = pcall(wwof_hold, self, t, dt)
+		if not ok then wwof_say("error " .. tostring(err)) end
 		return r
 	end
 end
@@ -204,6 +235,38 @@ void RequestQuit() {
 REX_HOOK_RAW(sub_826B3FD0) {
   if (REXCVAR_GET(menu_quit)) PatchScript(ctx.r4.u32);
   __imp__sub_826B3FD0(ctx, base);
+}
+
+// Lua's print (luaB_print, in the base library's table at 0x820992C8): lines starting "wwof:" go to our log, so the
+// Lua above can report what it sees. lua_State: top @8, base @12; TValue 8 bytes (value, tt), strings tt 4: TString*,
+// length @12, characters @16.
+REX_HOOK_RAW(sub_8269C948) {
+  const uint32_t L = ctx.r3.u32;
+  const uint32_t top = Load32(L + 8), bottom = Load32(L + 12);
+  if (top > bottom && top - bottom <= 16 * 8) {
+    std::string line;
+    for (uint32_t v = bottom; v < top; v += 8) {
+      const uint32_t tt = Load32(v + 4);
+      if (!line.empty()) line += ' ';
+      if (tt == 4) {
+        const uint32_t ts = Load32(v), len = Load32(ts + 12);
+        line.append(Mem()->TranslateVirtual<const char*>(ts + 16), std::min<uint32_t>(len, 512));
+      } else if (tt == 3) {
+        const uint32_t bits = Load32(v);
+        float f;
+        std::memcpy(&f, &bits, 4);
+        line += fmt::format("{}", f);
+      } else if (tt == 1) {
+        line += Load32(v) ? "true" : "false";
+      } else if (tt == 0) {
+        line += "nil";
+      } else {
+        line += fmt::format("<type {}>", tt);
+      }
+    }
+    if (line.rfind("wwof:", 0) == 0) REXLOG_INFO("lua {}", line);
+  }
+  __imp__sub_8269C948(ctx, base);
 }
 
 // Application:quit (bound in the Application class's Lua table, sub_822A7xxx); on X360 it is an empty function.
