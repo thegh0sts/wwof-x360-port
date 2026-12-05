@@ -78,6 +78,7 @@ local function wwof_on_title()
 	local m = managers and managers.menu
 	local u = m and rawget(m, "_active_unit")
 	local n = u and rawget(u, "_name")
+	wwof_say("active node " .. tostring(n) .. " (" .. tostring(u) .. ")")
 	if n == nil then return wwof_configured_title end
 	return n == "start_menu" or n == "first_start_menu"
 end
