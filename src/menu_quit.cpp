@@ -64,6 +64,13 @@ local function wwof_say(key, ...)
 	print("wwof: menu_quit " .. key, ...)
 end
 wwof_say("script loaded", MainMenuManager and "MainMenuManager found" or "no MainMenuManager")
+-- The gui script's environment may lack parts of the standard library: report what's there and fall back.
+print("wwof: menu_quit env", "pcall", pcall, "rawget", rawget, "string", string, "math", math, "type", type,
+	"tostring", tostring, "Color", Color, "Localizer", Localizer, "managers", managers, "_G", _G)
+local pcall = pcall or function(f, ...) return true, f(...) end
+local rawget = rawget or function(t, k) return t[k] end
+local tostring = tostring or function(v) return v == nil and "nil" or "?" end
+local wwof_string = string
 local wwof_quit_shown = false
 
 local wwof_configured_title = false
@@ -77,9 +84,10 @@ end
 
 local function wwof_quit_text()
 	local quit = Localizer:lookup("mnm_exit_demo") or "QUIT GAME"
-	quit = string.gsub(quit, "%$NL;", " ")
-	quit = string.gsub(quit, "%s*\n%s*", " ")
-	local button = string.match(wwof_back_text or "", "(%S+)%s*$") or ""
+	if not wwof_string then return "QUIT GAME (HOLD)" end
+	quit = wwof_string.gsub(quit, "%$NL;", " ")
+	quit = wwof_string.gsub(quit, "%s*\n%s*", " ")
+	local button = wwof_string.match(wwof_back_text or "", "(%S+)%s*$") or ""
 	return quit .. " (HOLD) " .. button
 end
 
@@ -109,6 +117,8 @@ function set_back_button_visible(o, value)
 	return wwof_set_back_visible(o, value or quit)
 end
 
+print("wwof: menu_quit step: functions defined")
+
 -- configure runs when the panel is made, for the first node (the title menu): show QUIT there at once.
 local wwof_configure = configure
 local function wwof_after_configure(t)
@@ -120,7 +130,9 @@ local function wwof_after_configure(t)
 	if wwof_configured_title then set_back_button_visible(nil, false) end
 end
 function configure(t)
+	print("wwof: menu_quit step: configure called")
 	wwof_configure(t)
+	print("wwof: menu_quit step: game configure done")
 	-- Our part never stops the menu: an error is reported and skipped.
 	local ok, err = pcall(wwof_after_configure, t)
 	if not ok then wwof_say("error in configure: " .. tostring(err)) end
@@ -139,6 +151,7 @@ function wwof_quit_progress(o, f)
 	back_label:set_color(c)
 end
 
+print("wwof: menu_quit step: configure wrapped")
 if MainMenuManager and not rawget(MainMenuManager, "_wwof_update") then
 	local update = MainMenuManager.update
 	MainMenuManager._wwof_update = update
@@ -158,7 +171,7 @@ if MainMenuManager and not rawget(MainMenuManager, "_wwof_update") then
 		end
 		if held and armed then
 			held_for = held_for + (dt or 0)  -- seconds (the game's own update counts 0.2 of them the same way)
-			local f = math.min(held_for / 1.0, 1)
+			local f = held_for >= 1 and 1 or held_for
 			if self._front_panel then self._front_panel:script():wwof_quit_progress(f) end
 			shown = f
 			if f >= 1 then
@@ -179,6 +192,7 @@ if MainMenuManager and not rawget(MainMenuManager, "_wwof_update") then
 		return r
 	end
 end
+print("wwof: menu_quit step: script end")
 )LUA";
 
 // The prompt panel script: these two only appear together there.
