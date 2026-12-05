@@ -334,7 +334,7 @@ REX_HOOK_RAW(sub_8269D6D0) {
       msg.assign(Mem()->TranslateVirtual<const char*>(ts + 16), std::min<uint32_t>(len, 600));
     }
     ++logged;
-    REXLOG_WARN("lua error {}: {}", ctx.r4.s32, msg);
+    REXLOG_WARN("lua error {}: {}", int32_t(ctx.r4.u32), msg);
   }
   __imp__sub_8269D6D0(ctx, base);
 }
