@@ -73,7 +73,7 @@ end
 
 local wwof_set_back_visible = set_back_button_visible
 function set_back_button_visible(o, value)
-	local quit = (not value) and wwof_on_title()
+	local quit = (not value) and wwof_on_title() and true or false
 	if quit and not wwof_quit_shown then
 		wwof_back_text = back_label:text()
 		wwof_quit_shown = true
@@ -83,6 +83,12 @@ function set_back_button_visible(o, value)
 		set_back_button_text(nil, nil, wwof_back_text)
 	end
 	return wwof_set_back_visible(o, value or quit)
+end
+
+-- Called every frame while the title menu is up: the title menu is the first node, opened before this panel exists,
+-- so set_back_button_visible isn't called for it then and configure hides the back button.
+function wwof_sync(o)
+	if not wwof_quit_shown or not back_label:visible() then set_back_button_visible(nil, false) end
 end
 
 -- Holding progress, 0..1: the prompt goes from white to the game's orange.
@@ -101,6 +107,7 @@ if MainMenuManager and not rawget(MainMenuManager, "_wwof_update") then
 		local held = false
 		local title = self._active and self._active_unit and wwof_on_title() and not self:is_showing_popup()
 				and not transition_in_progress and not self._fade_to_black
+		if title and self._front_panel then self._front_panel:script():wwof_sync() end
 		if title and self._controller then
 			held = self._controller:get_input_bool("cancel") and true or false
 			-- Only a press made on the title menu counts (not B still held from backing out of a submenu).
