@@ -68,8 +68,13 @@ wwof_say("script loaded", MainMenuManager and "MainMenuManager found" or "no Mai
 -- The gui script's environment may lack parts of the standard library: report what's there and fall back.
 print("wwof: menu_quit env1", pcall ~= nil, rawget ~= nil, string ~= nil, math ~= nil, type ~= nil)
 print("wwof: menu_quit env2", tostring ~= nil, Color ~= nil, Localizer ~= nil, Idstring ~= nil, _G ~= nil)
+-- The gui script's environment has _G but not pcall or Idstring: take them from _G when it has them.
+local wwof_G = _G
+local pcall = pcall or (wwof_G and wwof_G.pcall)
+local Idstring = Idstring or (wwof_G and wwof_G.Idstring)
+print("wwof: menu_quit from _G", pcall ~= nil, Idstring ~= nil)
 local wwof_has_pcall = pcall ~= nil
-local pcall = pcall or function(f, ...) return true, f(...) end
+pcall = pcall or function(f, ...) return true, f(...) end
 local rawget = rawget or function(t, k) return t[k] end
 local tostring = tostring or function(v) return v == nil and "nil" or "?" end
 local wwof_string = string
