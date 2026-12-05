@@ -1,4 +1,5 @@
-// wwof - "QUIT GAME (B)" under "SELECT (A)" on the title menu (--menu_quit, on by default).
+// wwof - "QUIT GAME (HOLD) (B)" under "SELECT (A)" on the title menu: holding B for a second closes the game
+// (--menu_quit, on by default). Held, like the 007 port's title-screen quit, so a stray press doesn't quit.
 //
 // The Xbox 360 game has no way out: the PC build's quit item is still in the menu data (data\menu\menues.xmb, item
 // mnm_exit_demo "QUIT$NL;GAME" with platform="WIN32") and so is its code (MainMenuManager:quit_game shows the
@@ -10,9 +11,12 @@
 //     button, hidden on the title menu (back is not allowed there). Its script is plain Lua inside the gui file; when
 //     the Lua parser (luaY_parser, sub_826B3FD0) is handed that script we append a few lines to it, which:
 //       * show the back button on the title menu (MenuNode _name "start_menu" / "first_start_menu") with the text of
-//         mnm_exit_demo on one line ("QUIT GAME") and the B glyph from the back button's own text;
-//       * make MainMenuManager:back on the title menu call MainMenuManager:quit_game (the confirmation popup) instead
-//         of doing nothing. Everywhere else B works as before.
+//         mnm_exit_demo on one line plus "(HOLD)" ("QUIT GAME (HOLD)", HOLD untranslated) and the B glyph from the
+//         back button's own text;
+//       * wrap MainMenuManager:update: on the title menu (no popup, no transition) B ("cancel", get_input_bool) held
+//         for a second calls Application:quit; the prompt turns orange while it's held. Only a press made on the
+//         title menu counts (B still held from backing out of a submenu doesn't). B pressed there still does
+//         nothing else (back isn't allowed), and B works as before everywhere else.
 //   - Application:quit (sub_82285700, a bare blr on X360) closes the window like the close button.
 // Found 6 Dec 2026 (menues.xmb parsed, MainMenuManager.luc disassembled: back is main/114, quit_game main/50, the
 // platform filter main/33; f_parser sub_826B40B8 picks luaU_undump sub_826AC888 or luaY_parser sub_826B3FD0).
@@ -33,7 +37,8 @@
 #include <rex/ui/window.h>
 #include <rex/ui/windowed_app_context.h>
 
-REXCVAR_DEFINE_BOOL(menu_quit, true, "UI", "QUIT GAME (B) under SELECT on the title menu; Application:quit closes the game");
+REXCVAR_DEFINE_BOOL(menu_quit, true, "UI",
+                    "QUIT GAME (HOLD) under SELECT on the title menu: holding B for a second closes the game");
 
 REX_EXTERN(__imp__sub_826B3FD0);
 
@@ -47,7 +52,7 @@ void Store32(uint32_t guest, uint32_t v) { *Mem()->TranslateVirtual<uint32_t*>(g
 // Appended to the title menu prompt panel's script (runs in that script's environment, after its own functions).
 constexpr const char kScriptTail[] = R"LUA(
 
--- wwof (src/menu_quit.cpp): QUIT GAME under SELECT on the title menu, B opens the game's quit popup.
+-- wwof (src/menu_quit.cpp): QUIT GAME (HOLD) under SELECT on the title menu; holding B for a second quits.
 local wwof_back_text = nil
 local wwof_quit_shown = false
 
@@ -63,7 +68,7 @@ local function wwof_quit_text()
 	quit = string.gsub(quit, "%$NL;", " ")
 	quit = string.gsub(quit, "%s*\n%s*", " ")
 	local button = string.match(wwof_back_text or "", "(%S+)%s*$") or ""
-	return quit .. " " .. button
+	return quit .. " (HOLD) " .. button
 end
 
 local wwof_set_back_visible = set_back_button_visible
@@ -80,19 +85,44 @@ function set_back_button_visible(o, value)
 	return wwof_set_back_visible(o, value or quit)
 end
 
-if MainMenuManager and not rawget(MainMenuManager, "_wwof_back") then
-	local back = MainMenuManager.back
-	MainMenuManager._wwof_back = back
-	MainMenuManager.back = function(self, ...)
-		if self._active and self._active_unit and not self:is_showing_popup() and not transition_in_progress
-				and not self._fade_to_black and not self._active_unit:is_back_allowed() then
-			local n = rawget(self._active_unit, "_name")
-			if n == "start_menu" or n == "first_start_menu" then
-				self:quit_game()
-				return
-			end
+-- Holding progress, 0..1: the prompt goes from white to the game's orange.
+function wwof_quit_progress(o, f)
+	if not wwof_quit_shown then return end
+	local c = Color(1, 1, 1 - 0.45 * f, 1 - 0.8 * f)
+	back_label:set_color(c)
+end
+
+if MainMenuManager and not rawget(MainMenuManager, "_wwof_update") then
+	local update = MainMenuManager.update
+	MainMenuManager._wwof_update = update
+	local armed, held_for, shown = false, 0, 0
+	MainMenuManager.update = function(self, t, dt, ...)
+		local r = update(self, t, dt, ...)
+		local held = false
+		local title = self._active and self._active_unit and wwof_on_title() and not self:is_showing_popup()
+				and not transition_in_progress and not self._fade_to_black
+		if title and self._controller then
+			held = self._controller:get_input_bool("cancel") and true or false
+			-- Only a press made on the title menu counts (not B still held from backing out of a submenu).
+			if not held then armed = true end
+		else
+			armed = false
 		end
-		return back(self, ...)
+		if held and armed then
+			held_for = held_for + (dt or 0)  -- seconds (the game's own update counts 0.2 of them the same way)
+			local f = math.min(held_for / 1.0, 1)
+			if self._front_panel then self._front_panel:script():wwof_quit_progress(f) end
+			shown = f
+			if f >= 1 then
+				armed = false
+				Application:quit()
+			end
+		else
+			held_for = 0
+			if shown > 0 and self._front_panel then self._front_panel:script():wwof_quit_progress(0) end
+			shown = 0
+		end
+		return r
 	end
 end
 )LUA";

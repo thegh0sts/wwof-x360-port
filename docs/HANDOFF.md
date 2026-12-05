@@ -31,12 +31,13 @@ User: a quit button under the SELECT prompt. The PC quit item is still in data\m
 when back isn't allowed); its script is plain Lua, compiled by luaY_parser (sub_826B3FD0, picked by f_parser
 sub_826B40B8; luaU_undump sub_826AC888 for .luc). The hook appends Lua to that script (matched by
 "function set_back_button_visible(" + "update_profile_panel("): on MenuNode _name start_menu / first_start_menu the
-back button shows "QUIT GAME <B glyph>", and MainMenuManager.back there calls quit_game (the game's own confirmation
-popup). sub_82285700 hooked to close the window (007's RequestQuit). Tools used: tools/xexinfo.py image, llvm-objdump
+back button shows "QUIT GAME (HOLD) <B glyph>" (HOLD untranslated), and a wrapped MainMenuManager.update quits
+when B ("cancel", get_input_bool) is held for 1 s there (dt-counted; only a press made on the title menu counts; the
+prompt tints orange while held). User 08:17: hold to quit, no popup. sub_82285700 hooked to close the window (007's RequestQuit). Tools used: tools/xexinfo.py image, llvm-objdump
 (ppc), boot.des/.fcl.segs reader (des: count, then len+name+NUL, size, offset; segs: count, 0x10000, then (offset,
 size) zlib blocks of 64 KB), an XMB parser (XML\1, string count, NUL strings, nodes: type, name, nattr, (k,v) indices,
 nchildren) and a Lua 5.1 big-endian bytecode lister (cloud scripts, not in the repo). To check: the button shows and
-B opens the popup, Yes closes the game, the profile name panel (x 0.65, y 0.9) doesn't overlap the button.
+holding B closes the game (a tap doesn't), the profile name panel (x 0.65, y 0.9) doesn't overlap the button.
 
 ### Earlier the same night (5-6 Dec): the investigation
 
