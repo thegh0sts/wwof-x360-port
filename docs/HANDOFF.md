@@ -18,8 +18,9 @@ Alloc / AllocFixed / AllocRange call every invalidation callback for the committ
 games** (same SDK code; any "random" stale-geometry or black-screen bug). Found with native diagnostic 0308 (watch
 check, BOTS_GFX_WATCH_CHECK; deleted after the fix, in git history at 3ff46b9). Diagnostics 0305 (finite floats), 0306
 (texture memo switch), 0307 (vertex check), 0308 and `--mouse_look_test` deleted (7:40). SDK bundle wwof7.
-**Next:** user re-tags v0.1.0 on the fixed commit (delete the old draft release + tag first, the workflow makes a new
-draft and uploads the wwof7 bundle to the `sdk` release), tests the installer build, then publishes.
+**Release:** v0.1.0 was already published (on 3f481d4, with the bug), so the fix ships as **0.1.1** (launcher VERSION
+and GAME_VERSION 0.1.1, so 0.1.0 installs rebuild; CMake WWOF_RELEASE 0.1.1). Next: user tags v0.1.1, the workflow
+makes the draft and uploads the wwof7 bundle to the `sdk` release, user tests the installer, then publishes.
 
 ### Earlier the same night (5-6 Dec): the investigation
 

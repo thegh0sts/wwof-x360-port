@@ -35,9 +35,9 @@ from wwof_installer import (ACCENT, ACCENT_HOVER, APP_NAME, BG, IS_WINDOWS, Slim
                            exe_name, FG, LAUNCHER_HOME, ON_ACCENT, open_path, plugin_glob, TITLE_FONT, TITLE_TEXT,
                            InstallView, install_info_path, make_root, start_game, supported_editions)
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 # The last launcher version that changed the game itself: installs built before it are asked to rebuild.
-GAME_VERSION = "0.1.0"
+GAME_VERSION = "0.1.1"
 RELEASES_API = "https://api.github.com/repos/thegh0sts/wwof-x360-port/releases/latest"
 RELEASES_URL = "https://github.com/thegh0sts/wwof-x360-port/releases/latest"
 # The release file "Download and update" fetches: the Windows launcher, or the Linux one (the GitHub workflow's
