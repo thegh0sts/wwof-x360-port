@@ -22,6 +22,15 @@ check, BOTS_GFX_WATCH_CHECK; deleted after the fix, in git history at 3ff46b9). 
 and GAME_VERSION 0.1.1, so 0.1.0 installs rebuild; CMake WWOF_RELEASE 0.1.1). Next: user tags v0.1.1, the workflow
 makes the draft and uploads the wwof7 bundle to the `sdk` release, user tests the installer, then publishes.
 
+### Pause menu background black now and then (user 08:28, after 0041): suspected 0041 side effect, fix written
+
+Black background, menu options drawn. Theory: 0041's commit reports reached the renderer's exact-write callback (0304)
+as CPU writes; the game commits memory and then resolves into it, but runs ahead of the command processor, so the
+commit can be processed after the resolve and the fresh resolve image is dropped. Fix: SDK 0041 now sets
+Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native `0309-commit-not-exact-write.patch`
+skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
+black, look at what its background samples (draw trace while paused).
+
 ### Title menu QUIT GAME (6 Dec 08:30, written, not built): `src/menu_quit.cpp`, `--menu_quit` (default on)
 
 User: a quit button under the SELECT prompt. The PC quit item is still in data\menu\menues.xmb (mnm_exit_demo

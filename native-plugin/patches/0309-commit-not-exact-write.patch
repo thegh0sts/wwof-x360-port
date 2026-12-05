@@ -1,0 +1,22 @@
+wwof: a physical memory commit doesn't drop a resolve image (6 Dec 2026).
+
+SDK own 0041 reports every physical heap commit to the invalidation callbacks, so pages uploaded while free are
+uploaded again. The renderer's exact-write callback (0304) took those reports for CPU writes, and a resolve image is
+dropped on an exact CPU write over it. The game runs ahead of the command processor: when it commits memory and then
+resolves into it, the commit can be processed after the resolve, and the fresh image was dropped (suspected cause of
+the pause menu's background going black now and then, 6 Dec 08:28, after 0041). Commits now go only to the widened
+ranges (uploads, textures; a resolve image from the last few frames survives those) and not to the exact writes.
+
+--- a/src/gfx/vk/memory_sync.cpp
++++ b/src/gfx/vk/memory_sync.cpp
+@@ -461,7 +461,9 @@
+ std::pair<uint32_t, uint32_t> MemorySync::OnExactWrite(void* context, uint32_t physical_address_start, uint32_t length,
+                                                        bool) {
+   auto* self = static_cast<MemorySync*>(context);
+-  if (length) {
++  // wwof (patch 0309): a physical memory commit (SDK own 0041) isn't a CPU write: the game committing memory the GPU
++  // is about to resolve into (the CPU runs ahead of the command processor) must not drop that resolve image.
++  if (length && !rex::memory::Memory::InCommitInvalidation()) {
+     std::lock_guard lock(self->mutex_);
+     if (self->exact_writes_.size() >= 65536) {
+       self->exact_overflow_ = true;
