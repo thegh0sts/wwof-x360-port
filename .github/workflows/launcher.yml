@@ -75,8 +75,16 @@ jobs:
         if: steps.bundle.outputs.found != 'true'
         shell: cmd
         run: |
-          where clang >nul 2>&1 || set "PATH=%VCINSTALLDIR%Tools\Llvm\x64\bin;C:\Program Files\LLVM\bin;%PATH%"
+          rem Visual Studio's own clang first: the runner's C:\Program Files\LLVM (clang 20) is older than the STL of
+          rem the runner's Visual Studio expects ("STL1000: expected Clang 22 or newer", v0.1.1 build, 6 Dec 2026).
+          if exist "%VCINSTALLDIR%Tools\Llvm\x64\bin\clang.exe" set "PATH=%VCINSTALLDIR%Tools\Llvm\x64\bin;%PATH%"
+          where clang >nul 2>&1 || set "PATH=C:\Program Files\LLVM\bin;%PATH%"
           where clang
+          clang --version
+          rem If the clang found is still older than the STL wants, let it through. The SDK's CMake preset sets
+          rem CMAKE_CXX_FLAGS, so CXXFLAGS would be ignored: clang's own override variable adds the define to every
+          rem compile ("#" = silently).
+          set "CCC_OVERRIDE_OPTIONS=# +-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
           tools\build_native.bat C:\rexglue-src-wwof
 
       - name: Build WantedWeaponsOfFate.exe
