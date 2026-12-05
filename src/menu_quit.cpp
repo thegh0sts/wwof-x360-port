@@ -65,8 +65,9 @@ local function wwof_say(key, ...)
 end
 wwof_say("script loaded", MainMenuManager and "MainMenuManager found" or "no MainMenuManager")
 -- The gui script's environment may lack parts of the standard library: report what's there and fall back.
-print("wwof: menu_quit env", "pcall", pcall, "rawget", rawget, "string", string, "math", math, "type", type,
-	"tostring", tostring, "Color", Color, "Localizer", Localizer, "managers", managers, "_G", _G)
+print("wwof: menu_quit env1", pcall ~= nil, rawget ~= nil, string ~= nil, math ~= nil, type ~= nil)
+print("wwof: menu_quit env2", tostring ~= nil, Color ~= nil, Localizer ~= nil, Idstring ~= nil, _G ~= nil)
+local wwof_has_pcall = pcall ~= nil
 local pcall = pcall or function(f, ...) return true, f(...) end
 local rawget = rawget or function(t, k) return t[k] end
 local tostring = tostring or function(v) return v == nil and "nil" or "?" end
@@ -87,6 +88,7 @@ local function wwof_is_title_name(n)
 			return true
 		end
 	end
+	if not wwof_has_pcall then return false end  -- n:s() may not exist: only try it where an error is caught
 	local ok, s = pcall(function() return n:s() end)
 	if ok then return s == "start_menu" or s == "first_start_menu" end
 	return false
