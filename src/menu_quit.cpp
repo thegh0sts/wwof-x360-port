@@ -104,7 +104,11 @@ local function wwof_on_title()
 	local u = m and rawget(m, "_active_unit")
 	local n = u and rawget(u, "_name")
 	if n == nil then return wwof_configured_title end
+	-- The title menu's _name isn't a plain string (log 6 Dec 09:02: "table: ...", while Options' is "options"), so
+	-- it's told by its back rule instead: in data\menu\menues.xmb only first_start_menu, start_menu and death_menu
+	-- don't allow back, and death_menu (in a level) has a string name.
 	local title = wwof_is_title_name(n)
+	if not title and n ~= "death_menu" and rawget(u, "_back_allowed") == false then title = true end
 	wwof_say("active node " .. tostring(n) .. " title " .. tostring(title))
 	return title
 end
