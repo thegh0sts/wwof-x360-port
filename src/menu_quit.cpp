@@ -10,7 +10,7 @@
 //   - The title menu's prompt panel (db\gui\m\main_menu_node_front.xml) already has a back button under the select
 //     button, hidden on the title menu (back is not allowed there). Its script is plain Lua inside the gui file; when
 //     the Lua parser (luaY_parser, sub_826B3FD0) is handed that script we append a few lines to it, which:
-//       * show the back button on the title menu (MenuNode _name "start_menu" / "first_start_menu") with the text of
+//       * show the back button on the title menu with the text of
 //         mnm_exit_demo on one line plus "(HOLD)" ("QUIT GAME (HOLD)", HOLD untranslated) and the B glyph from the
 //         back button's own text;
 //       * wrap MainMenuManager:update: on the title menu (no popup, no transition) B ("cancel", get_input_bool) held
@@ -18,6 +18,12 @@
 //         title menu counts (B still held from backing out of a submenu doesn't). B pressed there still does
 //         nothing else (back isn't allowed), and B works as before everywhere else.
 //   - Application:quit (sub_82285700, a bare blr on X360) closes the window like the close button.
+// The title menu is the active MenuNode that doesn't allow back and isn't "death_menu" (only first_start_menu,
+// start_menu and death_menu don't, in menues.xmb; the title node's _name isn't a string, so the name can't be used),
+// or, before any node is active, the node the panel was configured for without back. The gui script's environment
+// lacks pcall and Idstring (log 6 Dec 09:00), so an error in the appended Lua would crash the game: it is written not
+// to raise any. Diagnostics: Lua print lines starting "wwof:" are logged (hook on the game's print, sub_82425A28),
+// and every Lua error's message (hook on luaD_throw, sub_8269D6D0, first 40).
 // Found 6 Dec 2026 (menues.xmb parsed, MainMenuManager.luc disassembled: back is main/114, quit_game main/50, the
 // platform filter main/33; f_parser sub_826B40B8 picks luaU_undump sub_826AC888 or luaY_parser sub_826B3FD0).
 
@@ -65,14 +71,11 @@ local function wwof_say(key, ...)
 	print("wwof: menu_quit " .. key, ...)
 end
 wwof_say("script loaded", MainMenuManager and "MainMenuManager found" or "no MainMenuManager")
--- The gui script's environment may lack parts of the standard library: report what's there and fall back.
-print("wwof: menu_quit env1", pcall ~= nil, rawget ~= nil, string ~= nil, math ~= nil, type ~= nil)
-print("wwof: menu_quit env2", tostring ~= nil, Color ~= nil, Localizer ~= nil, Idstring ~= nil, _G ~= nil)
--- The gui script's environment has _G but not pcall or Idstring: take them from _G when it has them.
+-- The gui script's environment (6 Dec log) has rawget, string, math, tostring, Color, Localizer and _G but not pcall
+-- or Idstring (nor does its _G): pcall falls back to an unprotected call, so the code below must not raise errors.
 local wwof_G = _G
 local pcall = pcall or (wwof_G and wwof_G.pcall)
 local Idstring = Idstring or (wwof_G and wwof_G.Idstring)
-print("wwof: menu_quit from _G", pcall ~= nil, Idstring ~= nil)
 local wwof_has_pcall = pcall ~= nil
 pcall = pcall or function(f, ...) return true, f(...) end
 local rawget = rawget or function(t, k) return t[k] end
@@ -112,10 +115,8 @@ local function wwof_on_title()
 		local b = rawget(u, "_back_allowed")
 		local allowed = (b ~= false and b ~= "false")
 		if u.is_back_allowed then allowed = u:is_back_allowed() and true or false end
-		wwof_say("back rule " .. tostring(b) .. " allowed " .. tostring(allowed))
 		if not allowed then title = true end
 	end
-	wwof_say("active node " .. tostring(n) .. " title " .. tostring(title))
 	return title
 end
 
@@ -124,20 +125,21 @@ local function wwof_quit_text()
 	if not wwof_string then return "QUIT GAME (HOLD)" end
 	quit = wwof_string.gsub(quit, "%$NL;", " ")
 	quit = wwof_string.gsub(quit, "%s*\n%s*", " ")
-	local button = wwof_string.match(wwof_back_text or "", "(%S+)%s*$") or ""
-	return quit .. " (HOLD) " .. button
+	-- The back text is "BACK <icon>" in the game's language; the icon is a font character that doesn't log or match
+	-- %S (6 Dec: "BACK " came out), so keep everything after the first word as it is.
+	local back = wwof_back_text or ""
+	local space = wwof_string.find(back, " ", 1, true)
+	local button = space and wwof_string.sub(back, space) or ""
+	return quit .. " (HOLD)" .. button
 end
 
 local wwof_set_back_visible = set_back_button_visible
 local function wwof_back_visible(value)
 	-- On the title menu B never goes back, whatever the game asks for: QUIT there.
 	local quit = wwof_on_title() and true or false
-	wwof_say("set_back_button_visible " .. tostring(value) .. " title " .. tostring(quit))
 	if quit and not wwof_quit_shown then
 		wwof_back_text = back_label:text()
-		wwof_say("back text", wwof_back_text)
 		local text = wwof_quit_text()
-		wwof_say("quit text", text)
 		set_back_button_text(nil, nil, text)
 		wwof_quit_shown = true
 	elseif (not quit) and wwof_quit_shown then
@@ -155,22 +157,16 @@ function set_back_button_visible(o, value)
 	return wwof_set_back_visible(o, value or quit)
 end
 
-print("wwof: menu_quit step: functions defined")
-
 -- configure runs when the panel is made, for the first node (the title menu): show QUIT there at once.
 local wwof_configure = configure
 local function wwof_after_configure(t)
 	local m = managers and managers.menu
 	local u = m and rawget(m, "_active_unit")
-	wwof_say("configure", "back_allowed", tostring(t and t.back_allowed), "name", tostring(t and t.name),
-		"active", tostring(u and rawget(u, "_name")))
 	wwof_configured_title = t and not t.back_allowed and true or false
 	if wwof_configured_title then set_back_button_visible(nil, false) end
 end
 function configure(t)
-	print("wwof: menu_quit step: configure called")
 	wwof_configure(t)
-	print("wwof: menu_quit step: game configure done")
 	-- Our part never stops the menu: an error is reported and skipped.
 	local ok, err = pcall(wwof_after_configure, t)
 	if not ok then wwof_say("error in configure: " .. tostring(err)) end
@@ -189,7 +185,6 @@ function wwof_quit_progress(o, f)
 	back_label:set_color(c)
 end
 
-print("wwof: menu_quit step: configure wrapped")
 if MainMenuManager and not rawget(MainMenuManager, "_wwof_update") then
 	local update = MainMenuManager.update
 	MainMenuManager._wwof_update = update
@@ -198,7 +193,6 @@ if MainMenuManager and not rawget(MainMenuManager, "_wwof_update") then
 		local held = false
 		local title = self._active and self._active_unit and wwof_on_title() and not self:is_showing_popup()
 				and not transition_in_progress and not self._fade_to_black
-		if title then wwof_say("title menu seen by update") end
 		if title and self._front_panel then self._front_panel:script():wwof_sync() end
 		if title and self._controller then
 			held = self._controller:get_input_bool("cancel") and true or false
@@ -224,13 +218,11 @@ if MainMenuManager and not rawget(MainMenuManager, "_wwof_update") then
 	end
 	MainMenuManager.update = function(self, t, dt, ...)
 		local r = update(self, t, dt, ...)
-		wwof_say("update runs")
 		local ok, err = pcall(wwof_hold, self, t, dt)
 		if not ok then wwof_say("error " .. tostring(err)) end
 		return r
 	end
 end
-print("wwof: menu_quit step: script end")
 )LUA";
 
 // The prompt panel script: these two only appear together there.

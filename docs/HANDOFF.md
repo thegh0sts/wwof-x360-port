@@ -31,7 +31,7 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
-### Title menu QUIT GAME (6 Dec 08:30, written, not built): `src/menu_quit.cpp`, `--menu_quit` (default on)
+### Title menu QUIT GAME (HOLD): WORKS (user 09:06, keyboard; holding E closed the game): `src/menu_quit.cpp`, `--menu_quit` (default on)
 
 User: a quit button under the SELECT prompt. The PC quit item is still in data\menu\menues.xmb (mnm_exit_demo
 "QUIT$NL;GAME", platform="WIN32", filtered on X360 by MainMenuManager main/33) and MainMenuManager:quit_game (popup
@@ -42,7 +42,13 @@ sub_826B40B8; luaU_undump sub_826AC888 for .luc). The hook appends Lua to that s
 "function set_back_button_visible(" + "update_profile_panel("): on MenuNode _name start_menu / first_start_menu the
 back button shows "QUIT GAME (HOLD) <B glyph>" (HOLD untranslated), and a wrapped MainMenuManager.update quits
 when B ("cancel", get_input_bool) is held for 1 s there (dt-counted; only a press made on the title menu counts; the
-prompt tints orange while held). User 08:17: hold to quit, no popup. sub_82285700 hooked to close the window (007's RequestQuit). Tools used: tools/xexinfo.py image, llvm-objdump
+prompt tints orange while held). User 08:17: hold to quit, no popup. **Found while testing (08:30-09:06):** the
+gui script's environment has no pcall and no Idstring (an error there crashes the game: Lua error from configure /
+the menu update); the title node's _name is not a string (Options' is "options"), so the title menu is told by
+is_back_allowed() == false and name ~= "death_menu"; the title node is configured before set_active_unit, so the
+prompt is set in configure and re-checked each frame from the wrapped MainMenuManager.update. Diagnostics kept:
+Lua `print("wwof: ...")` goes to the log (hook on the game's own print sub_82425A28, which prints nothing on X360)
+and every Lua error message is logged ("lua error N: ...", hook on luaD_throw sub_8269D6D0, first 40). sub_82285700 hooked to close the window (007's RequestQuit). Tools used: tools/xexinfo.py image, llvm-objdump
 (ppc), boot.des/.fcl.segs reader (des: count, then len+name+NUL, size, offset; segs: count, 0x10000, then (offset,
 size) zlib blocks of 64 KB), an XMB parser (XML\1, string count, NUL strings, nodes: type, name, nattr, (k,v) indices,
 nchildren) and a Lua 5.1 big-endian bytecode lister (cloud scripts, not in the repo). To check: the button shows and
