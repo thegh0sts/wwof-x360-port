@@ -1,0 +1,207 @@
+wwof: watch check (diagnostic for the black main menu, 6 Dec).
+
+In a bad run the menu's vertices reach the GPU as old Bink data while guest memory holds the right ones (patch
+0307 saw no change between record and present), and zero copy is off on that PC: the GPU draws from MemorySync's
+copy of the pages, which stayed marked valid after the game wrote them. BOTS_GFX_WATCH_CHECK=1 keeps a hash of
+each page at upload; a vertex request served from pages still marked valid hashes them again, and a page that
+differs (valid but stale: a CPU write the watch missed) is logged once per upload with its upload time, its last
+invalidation and the host protection of each guest view of it ("gfx watch check: STALE page ..."). =2 also uploads
+the page again and tells the texture caches, which should hide the bug if this is it.
+
+--- a/src/gfx/vk/memory_sync.cpp
++++ b/src/gfx/vk/memory_sync.cpp
+@@ -7,6 +7,16 @@
+ #include <rex/logging.h>
+ #include <xxhash.h>
+ 
++#ifdef _WIN32  // wwof (patch 0308): VirtualQuery for the watch check
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#include <windows.h>
++#endif
++
+ namespace bots::gfx::vk {
+ 
+ MemorySync::MemorySync(rex::memory::Memory& memory, Renderer& renderer) : SharedMemory(memory), renderer_(renderer) {
+@@ -47,6 +57,19 @@
+     page_streak_.assign(pages, 0);
+     hot_bits_.assign(pages / 64, 0);
+   }
++  if (const char* v = std::getenv("BOTS_GFX_WATCH_CHECK"); v && (*v == '1' || *v == '2')) {  // wwof (patch 0308)
++    watch_check_ = *v - '0';
++    const size_t pages = size_t(kBufferSize >> page_size_log2());
++    upload_hash_.assign(pages, 0);
++    upload_ms_.assign(pages, 0);
++    invalidated_ms_.assign(pages, 0);
++    stale_logged_.assign(pages, 0);
++    watch_start_ns_ = uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
++                                   std::chrono::steady_clock::now().time_since_epoch())
++                                   .count());
++    REXLOG_INFO("gfx native: watch check on: vertex pages marked valid are compared with what was uploaded{}",
++                watch_check_ == 2 ? ", stale ones uploaded again" : "");
++  }
+ }
+ 
+ namespace {
+@@ -93,6 +116,7 @@
+   const uint64_t invalidations = invalidations_.load(std::memory_order_acquire);
+   MemoEntry& memo = memo_[((start >> 8) ^ (length * 0x9E3779B1u)) % kMemoSize];
+   if (memo_enabled_ && memo.start == start && memo.length == length && memo.invalidations == invalidations) {
++    if (watch_check_ && vertex_request_) CheckStale(start, length);  // wwof (patch 0308)
+     ++memo_hits_;
+     ++requests_;
+     const uint32_t stamp = renderer_.read_stamp();
+@@ -115,6 +139,7 @@
+                 memo_hits_, locked_, uploaded_);
+   }
+   if (all_valid) {
++    if (watch_check_ && vertex_request_) CheckStale(start, length);  // wwof (patch 0308)
+     renderer_.NoteSharedRead(start, length);  // qos (patch 0102)
+     memo = {start, length, invalidations, renderer_.read_stamp()};
+     return true;
+@@ -166,6 +191,7 @@
+     if (profile_on_) {  // qos (patch 0109)
+       const uint64_t t0 = NowNs();
+       MakeRangeValid(start, length, false);
++      if (watch_check_) NoteUploadHash(page_first, page_count);  // wwof (patch 0308)
+       const uint64_t t1 = NowNs();
+       const bool ok = renderer_.UploadGuestMemory(start, length);
+       profile_.protect_ns += t1 - t0, profile_.copy_ns += NowNs() - t1;
+@@ -174,6 +200,7 @@
+       continue;
+     }
+     MakeRangeValid(start, length, false);
++    if (watch_check_) NoteUploadHash(page_first, page_count);  // wwof (patch 0308)
+     if (!renderer_.UploadGuestMemory(start, length)) return false;
+   }
+   return true;
+@@ -183,6 +210,13 @@
+                                uint32_t address_last, bool) {
+   auto* self = static_cast<MemorySync*>(context);
+   self->SetValidBits(address_first >> self->page_size_log2(), address_last >> self->page_size_log2(), false);
++  if (self->watch_check_) {  // wwof (patch 0308)
++    const uint32_t now = self->WatchMs();
++    const uint32_t first = address_first >> self->page_size_log2(), last = address_last >> self->page_size_log2();
++    for (uint32_t page = first; page <= last && page < self->invalidated_ms_.size(); ++page) {
++      self->invalidated_ms_[page] = now;
++    }
++  }
+   self->invalidations_.fetch_add(1, std::memory_order_release);  // after the bits: see invalidations_
+   if (self->profile_on_) {  // qos (patch 0109)
+     self->profile_.fault_pages.fetch_add(((address_last - address_first) >> self->page_size_log2()) + 1,
+@@ -223,7 +257,7 @@
+ }
+ 
+ bool MemorySync::RequestVertex(uint32_t start, uint32_t length) {
+-  if (!hot_on_) return Request(start, length);
++  if (!hot_on_ && !watch_check_) return Request(start, length);
+   vertex_request_ = true;
+   const bool ok = Request(start, length);
+   vertex_request_ = false;
+@@ -354,6 +388,7 @@
+     for (uint32_t k = 0; k < n; ++k) {
+       if (known(page + k)) QueueChanged(page + k, 1);  // no write fault told the caches
+     }
++    if (watch_check_) NoteUploadHash(page, n);  // wwof (patch 0308)
+     if (!renderer_.UploadGuestMemory(page << page_log2, n << page_log2)) {
+       ok = false;
+     } else {
+@@ -484,4 +519,70 @@
+   exact_writes_.clear();
+ }
+ 
++// wwof (patch 0308) ------------------------------------------------------------------------------------------------
++
++uint32_t MemorySync::WatchMs() const { return uint32_t((NowNs() - watch_start_ns_) / 1000000) + 1; }
++
++void MemorySync::NoteUploadHash(uint32_t page_first, uint32_t page_count) {
++  const uint32_t now = WatchMs();
++  for (uint32_t page = page_first; page < page_first + page_count && page < upload_hash_.size(); ++page) {
++    upload_hash_[page] = PageHash(page);
++    upload_ms_[page] = now;
++    stale_logged_[page] = 0;
++  }
++}
++
++namespace {
++const char* ViewProtection(const uint8_t* host) {
++#ifdef _WIN32
++  MEMORY_BASIC_INFORMATION info{};
++  if (!VirtualQuery(host, &info, sizeof(info))) return "?";
++  if (info.State != MEM_COMMIT) return "uncommitted";
++  switch (info.Protect & 0xFF) {
++    case PAGE_NOACCESS: return "none";
++    case PAGE_READONLY: return "read-only (watched)";
++    case PAGE_READWRITE: return "read-write (not watched)";
++    default: return "other";
++  }
++#else
++  (void)host;
++  return "n/a";
++#endif
++}
++}  // namespace
++
++void MemorySync::CheckStale(uint32_t start, uint32_t length) {
++  const uint32_t page_log2 = page_size_log2();
++  const uint32_t page_first = start >> page_log2, page_last = (start + length - 1) >> page_log2;
++  for (uint32_t page = page_first; page <= page_last; ++page) {
++    if (hot_on_ && IsHot(page)) continue;  // kept current by hash (patch 0112), not by the watch
++    if (!upload_ms_[page]) continue;  // never uploaded through here: nothing to compare
++    ++stale_checked_;
++    const uint64_t hash = PageHash(page);
++    if (hash == upload_hash_[page]) continue;
++    ++stale_found_;
++    const uint32_t address = page << page_log2;
++    if (!stale_logged_[page] && stale_lines_ < 400) {
++      stale_logged_[page] = 1;
++      ++stale_lines_;
++      const uint32_t now = WatchMs(), inv = invalidated_ms_[page];
++      const uint8_t* base = memory().virtual_membase();
++      REXLOG_WARN("gfx watch check: STALE page {:08X} (request {:08X}+{}): valid since upload at {} ms, now {} ms, "
++                  "last invalidation {}; host views: physical {}, A {}, C {}, E {}; {} stale of {} checked",
++                  address, start, length, upload_ms_[page], now,
++                  inv ? std::to_string(inv) + " ms" : std::string("never"),
++                  ViewProtection(memory().physical_membase() + address), ViewProtection(base + 0xA0000000u + address),
++                  ViewProtection(base + 0xC0000000u + address), ViewProtection(base + 0xE0000000u + address),
++                  stale_found_, stale_checked_);
++    }
++    if (watch_check_ == 2) {
++      QueueChanged(page, 1);  // the texture caches missed it too
++      if (renderer_.UploadGuestMemory(address, 1u << page_log2)) {
++        upload_hash_[page] = hash;
++        upload_ms_[page] = WatchMs();
++      }
++    }
++  }
++}
++
+ }  // namespace bots::gfx::vk
+--- a/src/gfx/vk/memory_sync.h
++++ b/src/gfx/vk/memory_sync.h
+@@ -162,6 +162,21 @@
+   struct StreamPages {
+     uint64_t pages = 0, distinct = 0, hot_pages = 0, runs = 0, hot_runs = 0, hot_now = 0, samples = 0;
+   } spages_, spages_last_;
++
++  // wwof (patch 0308): watch check (BOTS_GFX_WATCH_CHECK=1, =2 also repairs). Each page's hash is kept at upload;
++  // a vertex request served from pages still marked valid re-hashes them, and a page that differs from what was
++  // uploaded (valid but stale: a CPU write the watch missed) is logged with its upload / invalidation times and the
++  // host protection of each guest view of it. =2 then uploads the page again.
++  int watch_check_ = 0;
++  std::vector<uint64_t> upload_hash_;
++  std::vector<uint32_t> upload_ms_, invalidated_ms_;
++  std::vector<uint8_t> stale_logged_;
++  uint64_t stale_found_ = 0, stale_checked_ = 0;
++  uint32_t stale_lines_ = 0;
++  uint64_t watch_start_ns_ = 0;
++  uint32_t WatchMs() const;
++  void NoteUploadHash(uint32_t page_first, uint32_t page_count);
++  void CheckStale(uint32_t start, uint32_t length);
+ };
+ 
+ }  // namespace bots::gfx::vk

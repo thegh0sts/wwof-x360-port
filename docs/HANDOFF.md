@@ -6,7 +6,7 @@ Blood Stone ports. Project name `wwof`. Folder `%USERPROFILE%\source\repos\wwof`
 **This file is how work resumes after a context reset:** update it (here and the project copy `wwof/HANDOFF.md`)
 whenever something is found, decided or changed, not only at the end of a session, and keep "Resume here" current.
 
-## Resume here (updated 2026-12-06 00:05)
+## Resume here (updated 2026-12-06)
 
 ### Tomorrow first: the black main menu (about 1 launch in 5), diagnostic patch 0307 ready to build
 
@@ -57,6 +57,15 @@ video textures in 0xE0000000; the SDK invalidates on Release) and as the Bink-pl
 valid bits, notify flags in the A0000000 / C0000000 / E0000000 heaps, host protection of each view) to see where the
 watch is lost (never re-watched after the free, or watched through another view than the one the game writes), and
 fix it there. Fallback: re-upload small per-frame vertex ranges with each draw.
+
+**Next (6 Dec, written, not built): native `0308-watch-check.patch`** (memory_sync.cpp/.h). `BOTS_GFX_WATCH_CHECK=1`
+hashes each page at upload; a vertex request served from pages still marked valid hashes them again and logs a page
+that differs: `gfx watch check: STALE page ADDR (request ...): valid since upload at T ms, now T ms, last invalidation
+T|never; host views: physical P, A P, C P, E P`. Host protection "read-only (watched)" on the view the game writes =
+the write should have faulted (callback chain lost it); "read-write (not watched)" = protection dropped without an
+invalidation reaching MemorySync (e.g. PhysicalHeap::Protect / Release / 0304's intersection). `=2` also re-uploads
+stale pages: if the menu is never black with =2, this is the bug (and =2's logic is the fallback fix). Pages kept by
+hash (0112 hot pages) are skipped. In-game cost: one hash per vertex page per draw, diagnostic only.
 
 **State of the tree tonight (not committed):** native 0305 (NaN/Inf -> 0 in resolves and float textures; harmless,
 remove if it stays unneeded), 0306 (texture memo switch, diagnostic), 0307 (vertex check, diagnostic); SDK bundle
