@@ -42,7 +42,7 @@ REXCVAR_DEFINE_BOOL(menu_quit, true, "UI",
                     "QUIT GAME (HOLD) under SELECT on the title menu: holding B for a second closes the game");
 
 REX_EXTERN(__imp__sub_826B3FD0);
-REX_EXTERN(__imp__sub_8269C948);
+REX_EXTERN(__imp__sub_82425A28);
 
 namespace {
 
@@ -84,30 +84,46 @@ local function wwof_quit_text()
 end
 
 local wwof_set_back_visible = set_back_button_visible
-function set_back_button_visible(o, value)
+local function wwof_back_visible(value)
 	local quit = (not value) and wwof_on_title() and true or false
 	wwof_say("set_back_button_visible " .. tostring(value) .. " title " .. tostring(quit))
 	if quit and not wwof_quit_shown then
 		wwof_back_text = back_label:text()
+		wwof_say("back text", wwof_back_text)
+		local text = wwof_quit_text()
+		wwof_say("quit text", text)
+		set_back_button_text(nil, nil, text)
 		wwof_quit_shown = true
-		set_back_button_text(nil, nil, wwof_quit_text())
 	elseif (not quit) and wwof_quit_shown then
 		wwof_quit_shown = false
 		set_back_button_text(nil, nil, wwof_back_text)
+	end
+	return quit
+end
+function set_back_button_visible(o, value)
+	local ok, quit = pcall(wwof_back_visible, value)
+	if not ok then
+		wwof_say("error in set_back_button_visible: " .. tostring(quit))
+		quit = false
 	end
 	return wwof_set_back_visible(o, value or quit)
 end
 
 -- configure runs when the panel is made, for the first node (the title menu): show QUIT there at once.
 local wwof_configure = configure
-function configure(t)
-	wwof_configure(t)
+local function wwof_after_configure(t)
 	local m = managers and managers.menu
 	local u = m and rawget(m, "_active_unit")
 	wwof_say("configure", "back_allowed", tostring(t and t.back_allowed), "name", tostring(t and t.name),
 		"active", tostring(u and rawget(u, "_name")))
 	wwof_configured_title = t and not t.back_allowed and true or false
 	if wwof_configured_title then set_back_button_visible(nil, false) end
+end
+function configure(t)
+	wwof_configure(t)
+	-- Our part never stops the menu: an error is reported and skipped.
+	local ok, err = pcall(wwof_after_configure, t)
+	if not ok then wwof_say("error in configure: " .. tostring(err)) end
 end
 
 -- Called every frame while the title menu is up: the title menu is the first node, opened before this panel exists,
@@ -237,10 +253,10 @@ REX_HOOK_RAW(sub_826B3FD0) {
   __imp__sub_826B3FD0(ctx, base);
 }
 
-// Lua's print (luaB_print, in the base library's table at 0x820992C8): lines starting "wwof:" go to our log, so the
-// Lua above can report what it sees. lua_State: top @8, base @12; TValue 8 bytes (value, tt), strings tt 4: TString*,
-// length @12, characters @16.
-REX_HOOK_RAW(sub_8269C948) {
+// The game's global print (sub_82425A28, set over Lua's own at 0x822A1C4C; it calls tostring on each argument and
+// prints nothing on X360): lines starting "wwof:" go to our log, so the Lua above can report what it sees.
+// lua_State: top @8, base @12; TValue 8 bytes (value, tt), strings tt 4: TString*, length @12, characters @16.
+REX_HOOK_RAW(sub_82425A28) {
   const uint32_t L = ctx.r3.u32;
   const uint32_t top = Load32(L + 8), bottom = Load32(L + 12);
   if (top > bottom && top - bottom <= 16 * 8) {
@@ -266,7 +282,7 @@ REX_HOOK_RAW(sub_8269C948) {
     }
     if (line.rfind("wwof:", 0) == 0) REXLOG_INFO("lua {}", line);
   }
-  __imp__sub_8269C948(ctx, base);
+  __imp__sub_82425A28(ctx, base);
 }
 
 // Application:quit (bound in the Application class's Lua table, sub_822A7xxx); on X360 it is an empty function.
