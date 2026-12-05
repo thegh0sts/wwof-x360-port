@@ -14,6 +14,7 @@
 //   buttons, staying on the texture; anywhere else it is fitted into the rect (the game crops those cells).
 // - @dpad / @lstick (the D-pad or stick on its own): the four keys as an inverted T.
 // - "glow": a red glow (kb/glow_red) over the rect, the key a little smaller inside it.
+// - mode "stretch": each key is stretched over the rect (keeps the pad button's shape, e.g. an animated bead).
 // - "clear": the rect is cleared first (a clear-only line), then the keys are drawn.
 // - "erase <x0> <y0> <x1> <y1>" lines: the ellipse inside the rect is cleared (a round bead and its glow on a
 //   tutorial picture, so its rim doesn't show around the key; renderer patch 0310). Put them before the draws.
@@ -141,6 +142,18 @@ struct Builder {
       }
       std::vector<std::string> keys = FirstKeys(key_of(d.button));
       if (keys.empty()) keys.push_back("unknown");
+      if (d.mode == "stretch") {
+        // Take the pad button's own shape (a squashed, tilted bead in an animation): each key stretched over its
+        // share of the rect, side by side.
+        const bool wide_keys = r.w() / r.h() / double(keys.size()) > 1.5;
+        double x = r.x0;
+        const double share = r.w() / double(keys.size());
+        for (const std::string& key : keys) {
+          Line({x, r.y0, x + share, r.y1}, Picture(key, wide_keys), "stretch", false);
+          x += share;
+        }
+        continue;
+      }
       const bool wide = picture || r.w() / r.h() > 1.5;
       std::vector<std::string> images;
       std::vector<double> aspects;
