@@ -1327,17 +1327,21 @@ class Installer:
 # UI
 # --------------------------------------------------------------------------
 
-# The launcher's look: 007's layout with a theme from the game's key art (user, 4 Dec): the WANTED logo's gold as the
-# accent (#dacb6d, its brightest highlight #f0e491 for hover), the warm near-blacks of the jacket and the dark bottom
-# for backgrounds, the rusty wall's browns (darkened) for fields and borders, the dust's khaki for dim text and the
-# mask's orange eyes (#ea7431) for warnings. The title in Bahnschrift (Windows' own condensed face), plain text: no
-# logo. Text on the accent is dark.
+# The launcher's look (redesigned 6 Dec from the user's "WANTED Weapons of Fate RECOMP" artwork): banner.png across
+# the top (made from that artwork: the masked assassin with crossed pistols on the left, the WANTED / WEAPONS OF
+# FATE / RECOMP logo on the right, fading into the background at the bottom); the logo's gold as the accent (#e9c63e,
+# measured; #f7dc6e for hover), the artwork's near-black browns for backgrounds, its rusty wall's browns (darkened) for
+# fields and borders, the dust's khaki for dim text and the mask's orange eyes (#f26a1f) for warnings. Headings, tabs
+# and Play in Bahnschrift (Windows' own condensed face, closest to the logo's lettering). Text on the accent is dark.
+# Without banner.png the title is plain text.
 TITLE_TEXT = "WANTED: WEAPONS OF FATE"
 TITLE_FONT = ("Bahnschrift SemiBold", 26)
-ON_ACCENT = "#15110b"
-BG, FG, DIM, ACCENT, FIELD = "#110e0b", "#ede4d3", "#a3967f", "#dacb6d", "#ffffff"
-ACCENT_HOVER = "#f0e491"
-WARN = "#ea7431"
+HEAD_FONT = "Bahnschrift SemiBold"
+BANNER_HEIGHT = 190
+ON_ACCENT = "#140e04"
+BG, FG, DIM, ACCENT, FIELD = "#0e0b07", "#f2e7d0", "#a9977a", "#e9c63e", "#ffffff"
+ACCENT_HOVER = "#f7dc6e"
+WARN = "#f26a1f"
 
 
 def language_word(name):
@@ -1358,7 +1362,7 @@ class SlimScrollbar(tk.Canvas):
     def __init__(self, parent, command, bg):
         super().__init__(parent, width=self.WIDTH, bg=bg, highlightthickness=0, bd=0)
         self.command, self.first, self.last = command, 0.0, 1.0
-        self.thumb_colour, self.hover, self.dragging = "#5a4b3a", False, None
+        self.thumb_colour, self.hover, self.dragging = "#5e4628", False, None
         self.thumb = self.create_rectangle(0, 0, 0, 0, width=0)
         self.bind("<Configure>", lambda e: self.draw())
         self.bind("<Enter>", lambda e: self._hover(True))
@@ -1375,7 +1379,7 @@ class SlimScrollbar(tk.Canvas):
         height = max(1, self.winfo_height())
         top = int(self.first * height)
         bottom = max(top + 24, int(self.last * height)) if self.last - self.first < 1 else height
-        colour = ACCENT if self.dragging is not None else "#7d6a52" if self.hover else "#5a4b3a"
+        colour = ACCENT if self.dragging is not None else "#806240" if self.hover else "#5e4628"
         self.coords(self.thumb, 3, top + 2, self.WIDTH - 3, min(height, bottom) - 2)
         self.itemconfigure(self.thumb, fill=colour)
 
@@ -1406,7 +1410,7 @@ def dropdown(parent, bg, labels, current, choose, width=None):
     border, the chosen label and an arrow; a click opens the list. current() gives the chosen index, choose(i) picks
     one. Up/Down change it and Space/Return open the list when it has focus. width: in characters; without it the
     field takes the width its layout gives it. The returned frame's refresh() shows a change made elsewhere."""
-    field, hover, border = "#2b241d", "#3a3026", "#5a4b3a"
+    field, hover, border = "#2a2015", "#3b2d1d", "#5e4628"
     holder = tk.Frame(parent, bg=border, padx=1, pady=1, highlightthickness=1, highlightbackground=bg,
                       highlightcolor=ACCENT_HOVER, takefocus=1)
     face = tk.Label(holder, font=("Segoe UI", 9), bg=field, fg=FG, anchor="w", padx=8, pady=2, cursor="hand2",
@@ -1543,11 +1547,11 @@ def install_info_path() -> Path:
 def setup_style(widget):
     style = ttk.Style(widget)
     style.theme_use("clam")
-    style.configure("Bar.Horizontal.TProgressbar", troughcolor="#2b241d", background=ACCENT,
+    style.configure("Bar.Horizontal.TProgressbar", troughcolor="#2a2015", background=ACCENT,
                     bordercolor=BG, lightcolor=ACCENT, darkcolor=ACCENT)
 
 
-PANEL, UNLIT, UNLIT_HOVER, EDGE = "#1c1813", "#2b241d", "#3a3026", "#5a4b3a"
+PANEL, UNLIT, UNLIT_HOVER, EDGE = "#19130c", "#2a2015", "#3b2d1d", "#5e4628"
 # The game's own title in each language, in capitals: only the French release had its own (MobyGames).
 GAME_TITLE = {"fr": "WANTED : LES ARMES DU DESTIN"}
 
@@ -1676,10 +1680,16 @@ class InstallView(tk.Frame):
         self.installing = False
 
         pad = dict(padx=28)
-        tk.Label(self, text=GAME_TITLE.get(launcher_text.language(), TITLE_TEXT), font=TITLE_FONT, fg=ACCENT, bg=BG
-                 ).pack(anchor="w", pady=(22, 0), **pad)
-        tk.Label(self, text=tr("Your disc. One installer. Ready to play."), font=("Segoe UI", 12),
-                 fg=DIM, bg=BG).pack(anchor="w", **pad)
+        art = banner(self)
+        if art:
+            art.pack(fill="x")
+            art.create_text(28, art.picture.height() - 14, anchor="sw", fill=DIM, font=("Segoe UI", 12),
+                            text=tr("Your disc. One installer. Ready to play."))
+        else:
+            tk.Label(self, text=GAME_TITLE.get(launcher_text.language(), TITLE_TEXT), font=TITLE_FONT, fg=ACCENT,
+                     bg=BG).pack(anchor="w", pady=(22, 0), **pad)
+            tk.Label(self, text=tr("Your disc. One installer. Ready to play."), font=("Segoe UI", 12),
+                     fg=DIM, bg=BG).pack(anchor="w", **pad)
 
         self.iso_var = tk.StringVar(value=iso)
         self.dir_var = tk.StringVar(value=str(default_dir or DEFAULT_DIR))
@@ -1777,7 +1787,7 @@ class InstallView(tk.Frame):
                                 bg=PANEL, cursor="hand2", anchor="w")
         self.det_btn.pack(fill="x", pady=(8, 0))
         self.det_btn.bind("<Button-1>", lambda _: self.toggle_details())
-        self.details = tk.Text(body, height=16, bg="#0b0907", fg=DIM, font=("Consolas", 9), bd=0,
+        self.details = tk.Text(body, height=16, bg="#0a0805", fg=DIM, font=("Consolas", 9), bd=0,
                                wrap="none", state="disabled")
 
     def open_section(self, section):
@@ -2111,6 +2121,20 @@ def dark_title_bar(window):
         put(34, 0x000000)  # border
     except (AttributeError, OSError, tk.TclError, ValueError):
         pass
+
+
+def banner(parent):
+    """The artwork banner (banner.png, 980x190) on a canvas the width of the window, so text and buttons can sit on
+    it; None when the picture is missing or Tk can't read it."""
+    path = resource_dir() / "banner.png"
+    try:
+        picture = tk.PhotoImage(file=str(path))
+    except tk.TclError:
+        return None
+    canvas = tk.Canvas(parent, height=picture.height(), bg=BG, highlightthickness=0, bd=0)
+    canvas.picture = picture  # keep a reference: Tk drops a picture Python no longer holds
+    canvas.create_image(0, 0, image=picture, anchor="nw")
+    return canvas
 
 
 def make_root(title):

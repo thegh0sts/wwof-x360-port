@@ -32,7 +32,7 @@ import launcher_text
 import xex_achievements
 from launcher_text import tr, tr_label
 from wwof_installer import (ACCENT, ACCENT_HOVER, APP_NAME, BG, IS_WINDOWS, SlimScrollbar, clean_env, data_home, desktop_dir, dropdown, DIM,
-                           exe_name, FG, LAUNCHER_HOME, ON_ACCENT, open_path, plugin_glob, TITLE_FONT, TITLE_TEXT,
+                           exe_name, FG, HEAD_FONT, LAUNCHER_HOME, ON_ACCENT, open_path, plugin_glob, TITLE_FONT, TITLE_TEXT, banner,
                            InstallView, install_info_path, make_root, start_game, supported_editions)
 
 VERSION = "0.1.1"
@@ -44,7 +44,7 @@ RELEASES_URL = "https://github.com/thegh0sts/wwof-x360-port/releases/latest"
 # WantedWeaponsOfFate-linux-x86_64, one program like the .exe).
 UPDATE_ASSET = "WantedWeaponsOfFate.exe" if IS_WINDOWS else "WantedWeaponsOfFate-linux-x86_64"
 SETTINGS_PATH = LAUNCHER_HOME / "settings.json"
-PANEL = "#1c1813"
+PANEL = "#19130c"
 
 TABS = ("Game files", "Display", "Graphics", "Audio", "Controls", "Saves", "Achievements", "Credits")
 # The Credits tab: (name, what it gave the port, website or None). Names aren't translated; the texts are.
@@ -843,11 +843,11 @@ class RoundedTab(tk.Canvas):
 
     RADIUS = 8
 
-    def __init__(self, parent, text, command, font=("Segoe UI", 11, "bold"), padx=16, pady=9):
+    def __init__(self, parent, text, command, font=(HEAD_FONT, 12), padx=18, pady=8):
         self.font = tkfont.Font(parent, font=font)
         height = self.font.metrics("linespace") + 2 * pady
         super().__init__(parent, height=height, bg=BG, highlightthickness=0, bd=0, cursor="hand2")
-        self.text, self.padx, self.command = text, padx, command
+        self.text, self.padx, self.command = text.upper(), padx, command
         self.on, self.hover = False, False
         self.bind("<Configure>", lambda _e: self.draw())
         self.bind("<Enter>", lambda _e: self._set_hover(True))
@@ -874,7 +874,8 @@ class RoundedTab(tk.Canvas):
             self.create_oval(0, h - d - 1, d, h - 1, fill=fill, outline=fill)
             self.create_rectangle(0, r, r, h - r - 1, fill=fill, outline=fill)
             self.create_rectangle(r, 0, w, h, fill=fill, outline=fill)
-        colour = ACCENT_HOVER if self.on else (FG if self.hover else DIM)
+            self.create_rectangle(0, r, 3, h - r - 1, fill=ACCENT, outline=ACCENT)  # the logo's gold rule
+        colour = ACCENT if self.on else (FG if self.hover else DIM)
         self.create_text(self.padx, h // 2, text=self.text, anchor="w", font=self.font, fill=colour)
 
 
@@ -931,11 +932,17 @@ class SettingsView(tk.Frame):
         self.scrollers = {}
         self.bind_all("<MouseWheel>", self._wheel)
 
-        head = tk.Frame(self, bg=BG)
-        head.pack(fill="x", padx=28, pady=(20, 4))
-        tk.Label(head, text=TITLE_TEXT, font=TITLE_FONT, fg=ACCENT, bg=BG).pack(side="left")
-        tk.Label(head, text="PC PORT", font=("Segoe UI", 9), fg=DIM, bg=BG
-                 ).pack(side="left", anchor="s", padx=(12, 0), pady=(0, 8))
+        # The artwork banner (user, 6 Dec), with the launcher's version and language at its top right; plain text
+        # without banner.png.
+        art = banner(self)
+        if art:
+            art.pack(fill="x")
+            head = tk.Frame(art, bg=BG)
+            art.create_window(art.picture.width() - 24, 12, window=head, anchor="ne")
+        else:
+            head = tk.Frame(self, bg=BG)
+            head.pack(fill="x", padx=28, pady=(20, 4))
+            tk.Label(head, text=TITLE_TEXT, font=TITLE_FONT, fg=ACCENT, bg=BG).pack(side="left")
         # The game's language decides the launcher's; when it isn't English, English is offered as a backup for the
         # launcher's text only (never the game's). A game in English shows no buttons (user, 4 Dec).
         choices = launcher_choices(self.s, info)
@@ -943,13 +950,25 @@ class SettingsView(tk.Frame):
         self.vars["launcher_language"] = tk.StringVar(value=launcher_language(self.s, info))
         if len(choices) > 1:
             names = [launcher_text.NATIVE_NAMES.get(c, c).upper() if c == "ja" else c.upper() for c in choices]
-            self._buttons(head, BG, names, lambda: choices.index(self.vars["launcher_language"].get()),
-                          lambda i: self._launcher_language(choices[i]), self.vars["launcher_language"],
-                          width=5).pack(side="right", anchor="s")
-            tk.Label(head, text=tr("Launcher language"), font=("Segoe UI", 9), fg=DIM, bg=BG
-                     ).pack(side="right", anchor="s", padx=(16, 6), pady=(0, 2))
-        tk.Label(head, text=tr("Launcher {version}", version=VERSION), font=("Segoe UI", 9), fg=DIM, bg=BG
-                 ).pack(side="right", anchor="s", pady=(0, 2))
+            group = self._buttons(head, BG, names, lambda: choices.index(self.vars["launcher_language"].get()),
+                                  lambda i: self._launcher_language(choices[i]), self.vars["launcher_language"],
+                                  width=5)
+            group.pack(side="right", anchor="s")
+            if art:  # its name as text on the picture, left of the buttons (a label would put a box on it)
+                group.update_idletasks()
+                art.create_text(art.picture.width() - 24 - group.winfo_reqwidth() - 8, 12 + group.winfo_reqheight() // 2,
+                                anchor="e", fill=FG, font=("Segoe UI", 9), text=tr("Launcher language"))
+            else:
+                tk.Label(head, text=tr("Launcher language"), font=("Segoe UI", 9), fg=DIM, bg=BG
+                         ).pack(side="right", anchor="s", padx=(16, 6), pady=(0, 2))
+        if art:
+            if len(choices) == 1:
+                head.destroy()
+            art.create_text(art.picture.width() - 26, art.picture.height() - 8, anchor="se", fill=DIM,
+                            font=("Segoe UI", 9), text=tr("Launcher {version}", version=VERSION))
+        else:
+            tk.Label(head, text=tr("Launcher {version}", version=VERSION), font=("Segoe UI", 9), fg=DIM, bg=BG
+                     ).pack(side="right", anchor="s", pady=(0, 2))
         self.update_line = tk.Frame(self, bg=BG)
         self.update_line.pack(fill="x", padx=28)
         self.needs_rebuild = version_key(built_version(info)) < version_key(GAME_VERSION)
@@ -1121,13 +1140,13 @@ class SettingsView(tk.Frame):
         foot = tk.Frame(self, bg=BG)
         foot.pack(side="bottom", fill="x", padx=28, pady=18)
         # Sized to the text (padx), not a fixed width: the translations are longer.
-        tk.Button(foot, text=tr("Play"), command=self.play, font=("Segoe UI", 13, "bold"), bg=ACCENT, padx=28,
+        tk.Button(foot, text=tr("Play").upper(), command=self.play, font=(HEAD_FONT, 15), bg=ACCENT, padx=34,
                   fg=ON_ACCENT, activebackground=ACCENT_HOVER, activeforeground=ON_ACCENT, bd=0, pady=8
                   ).pack(side="left")
         # Footer buttons sized to their text (user, 29 Nov: "Save settings" and "Defaults" were cut off in the
         # translations), not to a fixed width.
         tk.Button(foot, text=tr("Save settings"), padx=16, command=self.save, font=("Segoe UI", 12), bd=0, pady=8,
-                  fg=FG, bg="#251f19", activebackground="#30281f", activeforeground=FG,
+                  fg=FG, bg="#22190f", activebackground="#2e2214", activeforeground=FG,
                   highlightthickness=1, highlightbackground=ACCENT).pack(side="left", padx=(10, 0))
         tk.Button(foot, text=tr("Quit"), padx=16, command=self.quit_launcher, font=("Segoe UI", 12),
                   bd=0, pady=8).pack(side="left", padx=10)
@@ -1278,7 +1297,7 @@ class SettingsView(tk.Frame):
             pass
 
     def _subheading(self, box, row, text):
-        tk.Label(box, text=tr(text), font=("Segoe UI", 9, "bold"), fg=DIM, bg=PANEL
+        tk.Label(box, text=tr(text).upper(), font=(HEAD_FONT, 11), fg=ACCENT, bg=PANEL
                  ).grid(row=row, column=0, columnspan=2, sticky="w", pady=(14, 4))
 
     def show_tab(self, name):
@@ -1297,13 +1316,13 @@ class SettingsView(tk.Frame):
     def _button(self, parent, bg, text, cmd):
         """A button in the toggle-button-group style (an unlit button of a group): dark, thin grey border, gold focus
         outline. Click, or Space/Return when it has focus."""
-        holder = tk.Frame(parent, bg="#5a4b3a", padx=1, pady=1, highlightthickness=1, highlightbackground=bg,
+        holder = tk.Frame(parent, bg="#5e4628", padx=1, pady=1, highlightthickness=1, highlightbackground=bg,
                           highlightcolor=ACCENT_HOVER, takefocus=1)
-        face = tk.Label(holder, text=text, font=("Segoe UI", 9), bg="#2b241d", fg=FG, width=1, pady=2,
+        face = tk.Label(holder, text=text, font=("Segoe UI", 9), bg="#2a2015", fg=FG, width=1, pady=2,
                         cursor="hand2")
         face.pack(fill="x")
-        face.bind("<Enter>", lambda _: face.config(bg="#3a3026"))
-        face.bind("<Leave>", lambda _: face.config(bg="#2b241d"))
+        face.bind("<Enter>", lambda _: face.config(bg="#3b2d1d"))
+        face.bind("<Leave>", lambda _: face.config(bg="#2a2015"))
         face.bind("<ButtonRelease-1>", lambda _: (cmd(), "break")[1])
         for key in ("<space>", "<Return>"):
             holder.bind(key, lambda _: (cmd(), "break")[1])
@@ -1332,7 +1351,7 @@ class SettingsView(tk.Frame):
 
         def draw(*_):
             on_now = bool(v.get()) != invert
-            track = ACCENT if on_now else "#40362b"
+            track = ACCENT if on_now else "#3d2f1f"
             switch.delete("all")
             switch.create_oval(1, 1, 21, 21, fill=track, outline=track)
             switch.create_oval(23, 1, 43, 21, fill=track, outline=track)
@@ -1357,7 +1376,7 @@ class SettingsView(tk.Frame):
         """A toggle button group: joined buttons, one per label, the current one lit (user, 27 Nov). current() gives
         the lit button's index, choose(i) picks one; redrawn whenever var changes. Click a button, or Left/Right when
         the group has focus (Space moves to the next one)."""
-        holder = tk.Frame(parent, bg="#5a4b3a", padx=1, pady=1, highlightthickness=1, highlightbackground=bg,
+        holder = tk.Frame(parent, bg="#5e4628", padx=1, pady=1, highlightthickness=1, highlightbackground=bg,
                           highlightcolor=ACCENT_HOVER, takefocus=1)
         buttons = []
         for i, label in enumerate(labels):
@@ -1371,7 +1390,7 @@ class SettingsView(tk.Frame):
         def draw(*_):
             lit = current()
             for i, b in enumerate(buttons):
-                b.config(bg=ACCENT if i == lit else "#2b241d", fg=ON_ACCENT if i == lit else DIM)
+                b.config(bg=ACCENT if i == lit else "#2a2015", fg=ON_ACCENT if i == lit else DIM)
 
         def pick(i):
             choose(max(0, min(len(buttons) - 1, i)))
@@ -1380,7 +1399,7 @@ class SettingsView(tk.Frame):
 
         def hover(i, entering):
             if i != current():
-                buttons[i].config(bg="#3a3026" if entering else "#2b241d")
+                buttons[i].config(bg="#3b2d1d" if entering else "#2a2015")
 
         for i, b in enumerate(buttons):
             b.bind("<Button-1>", lambda _, i=i: pick(i))
@@ -1448,7 +1467,7 @@ class SettingsView(tk.Frame):
         setting_name(box, row, text, pady=0)
         self.name_cells[key] = box.setting_cells[row]
         tk.Scale(box, variable=v, from_=lo, to=hi, resolution=step, orient="horizontal", length=120,
-                 bg=PANEL, fg=FG, troughcolor="#2b241d", highlightthickness=0, bd=0, activebackground=ACCENT
+                 bg=PANEL, fg=FG, troughcolor="#2a2015", highlightthickness=0, bd=0, activebackground=ACCENT
                  ).grid(row=row, column=1, sticky="ew")  # as wide as the column, like the button groups
 
     def _launcher_language(self, choice):
@@ -1891,7 +1910,7 @@ class Launcher:
     def __init__(self):
         self.root = make_root(APP_NAME)
         # A fixed size: the settings tabs scroll instead (user, 25 Nov).
-        height = min(720, self.root.winfo_screenheight() - 80)
+        height = min(800, self.root.winfo_screenheight() - 80)  # 720 before the banner (6 Dec)
         self.root.geometry(f"980x{height}")
         self.root.resizable(False, False)
         self.view = None

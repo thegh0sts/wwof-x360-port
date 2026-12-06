@@ -31,6 +31,18 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Launcher redesign from the user's artwork (6 Dec 16:02)
+
+User's picture "WANTED Weapons of Fate RECOMP" (masked assassin with crossed pistols, gold logo with RECOMP). New
+`installer/banner.png` (980x190, made in the cloud with Pillow: figure from the left of the art, logo keyed out by its
+gold and placed right, fading into the background at the bottom) across the top of both the settings and the install
+screens (`banner()` in wwof_installer.py, a canvas so text sits on it; falls back to the old text title when the file
+is missing). Launcher version at the banner's bottom right, launcher-language buttons at its top right. Palette
+re-measured from the art: accent #e9c63e (logo gold), hover #f7dc6e, BG #0e0b07, panel #19130c, fields #2a2015,
+borders #5e4628, warnings #f26a1f (the eyes). Tabs, subheadings and PLAY in Bahnschrift SemiBold, upper case; the
+open tab has a gold bar on its left. Window height 800 (was 720). banner.png bundled by build_installer.bat/.sh and
+the spec. Not run yet (no Tk in the cloud; mock-up only).
+
 ### Launcher: Input device back (6 Dec 09:52)
 
 Controls > "Input device" Auto / Keyboard and mouse / Xbox controller / PlayStation controller replaces "Button
