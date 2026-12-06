@@ -49,7 +49,7 @@ echo "Installing PyInstaller (first time only) ..."
 
 echo "Building the installer ..."
 "$PYTHON" -m PyInstaller --noconfirm --onefile --windowed --name WantedWeaponsOfFate \
-  --add-data "payload:payload" --add-data "icon.png:." --add-data "icon.ico:." --add-data "banner.png:." wwof_launcher.py
+  --add-data "payload:payload" --add-data "icon.png:." --add-data "icon.ico:." --add-data "art:art" wwof_launcher.py
 
 echo
 echo "Done: $(pwd)/dist/WantedWeaponsOfFate"

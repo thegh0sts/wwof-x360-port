@@ -5,7 +5,7 @@ a = Analysis(
     ['wwof_launcher.py'],
     pathex=[],
     binaries=[],
-    datas=[('payload', 'payload'), ('icon.ico', '.'), ('banner.png', '.')],
+    datas=[('payload', 'payload'), ('icon.ico', '.'), ('art', 'art')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

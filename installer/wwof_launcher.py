@@ -31,8 +31,10 @@ import editions
 import launcher_text
 import xex_achievements
 from launcher_text import tr, tr_label
-from wwof_installer import (ACCENT, ACCENT_HOVER, APP_NAME, BG, IS_WINDOWS, SlimScrollbar, clean_env, data_home, desktop_dir, dropdown, DIM,
-                           exe_name, FG, HEAD_FONT, LAUNCHER_HOME, ON_ACCENT, open_path, plugin_glob, TITLE_FONT, TITLE_TEXT, banner,
+from wwof_installer import (ACCENT, ACCENT_HOVER, APP_NAME, BG, EDGE, GROUND_TOP, ON_GROUND, ON_GROUND_DIM, TAB_OFF,
+                           TAB_OFF_HOVER, UNLIT, UNLIT_HOVER, GroundBar, PosterHeader, IS_WINDOWS, SlimScrollbar,
+                           clean_env, data_home, desktop_dir, dropdown, DIM,
+                           exe_name, FG, HEAD_FONT, LAUNCHER_HOME, ON_ACCENT, open_path, plugin_glob, TITLE_FONT, TITLE_TEXT,
                            InstallView, install_info_path, make_root, start_game, supported_editions)
 
 VERSION = "0.1.1"
@@ -44,7 +46,7 @@ RELEASES_URL = "https://github.com/thegh0sts/wwof-x360-port/releases/latest"
 # WantedWeaponsOfFate-linux-x86_64, one program like the .exe).
 UPDATE_ASSET = "WantedWeaponsOfFate.exe" if IS_WINDOWS else "WantedWeaponsOfFate-linux-x86_64"
 SETTINGS_PATH = LAUNCHER_HOME / "settings.json"
-PANEL = "#19130c"
+PANEL = "#1d160d"  # the card the settings sit on (wwof_installer.PANEL)
 
 TABS = ("Game files", "Display", "Graphics", "Audio", "Controls", "Saves", "Achievements", "Credits")
 # The Credits tab: (name, what it gave the port, website or None). Names aren't translated; the texts are.
@@ -836,18 +838,28 @@ def link_button(parent, text, cmd):
                      activebackground=ACCENT_HOVER, activeforeground=ON_ACCENT, bd=0, padx=10, pady=3, cursor="hand2")
 
 
+def text_link(parent, text, cmd, bg=PANEL, font=("Segoe UI", 9, "underline")):
+    """A link in the text (007's, 6 Dec): light gold, underlined, the hand cursor."""
+    label = tk.Label(parent, text=text, font=font, fg=ACCENT_HOVER, bg=bg, cursor="hand2")
+    label.bind("<Button-1>", lambda _e: cmd())
+    return label
+
+
 class RoundedTab(tk.Canvas):
-    """A tab in the list on the left: its name on a shape with the top and bottom left corners rounded and the right
-    side square, so the open tab joins the page beside it (user, 28 Nov). Drawn on a canvas (a tk.Button can't round
-    its corners); redrawn when its width changes or it's opened or closed."""
+    """A tab in the row above the page (007's layout, user 6 Dec; a list on the left until then): its name on a shape
+    with the top corners rounded and the bottom square, so the open tab joins the page under it. Drawn on a canvas
+    (a tk.Button can't round its corners); redrawn when it's opened or closed. As wide as its name. Names in capitals,
+    in Bahnschrift; the open one in gold."""
 
     RADIUS = 8
 
-    def __init__(self, parent, text, command, font=(HEAD_FONT, 12), padx=18, pady=8):
+    def __init__(self, parent, text, command, font=(HEAD_FONT, 12), padx=14, pady=6):
         self.font = tkfont.Font(parent, font=font)
+        text = text.upper()
         height = self.font.metrics("linespace") + 2 * pady
-        super().__init__(parent, height=height, bg=BG, highlightthickness=0, bd=0, cursor="hand2")
-        self.text, self.padx, self.command = text.upper(), padx, command
+        width = self.font.measure(text) + 2 * padx
+        super().__init__(parent, height=height, width=width, bg=BG, highlightthickness=0, bd=0, cursor="hand2")
+        self.text, self.padx, self.command = text, padx, command
         self.on, self.hover = False, False
         self.bind("<Configure>", lambda _e: self.draw())
         self.bind("<Enter>", lambda _e: self._set_hover(True))
@@ -867,16 +879,20 @@ class RoundedTab(tk.Canvas):
         w, h, r = self.winfo_width(), int(self["height"]), self.RADIUS
         if w <= 1:
             return
-        fill = PANEL if self.on else BG
-        if fill != BG:
-            d = 2 * r
-            self.create_oval(0, 0, d, d, fill=fill, outline=fill)
-            self.create_oval(0, h - d - 1, d, h - 1, fill=fill, outline=fill)
-            self.create_rectangle(0, r, r, h - r - 1, fill=fill, outline=fill)
-            self.create_rectangle(r, 0, w, h, fill=fill, outline=fill)
-            self.create_rectangle(0, r, 3, h - r - 1, fill=ACCENT, outline=ACCENT)  # the logo's gold rule
+        # Every tab a shape: the open one in the card's colour, joined to it; the others a shade off the
+        # background, stopping short of the card.
+        fill = PANEL if self.on else (TAB_OFF_HOVER if self.hover else TAB_OFF)
+        bottom = h if self.on else h - 4
+        d = 2 * r
+        self.create_oval(0, 0, d, d, fill=fill, outline=fill)
+        self.create_oval(w - d - 1, 0, w - 1, d, fill=fill, outline=fill)
+        self.create_rectangle(r, 0, w - r - 1, r, fill=fill, outline=fill)
+        self.create_rectangle(0, r, w, bottom, fill=fill, outline=fill)
+        if self.on:  # the logo's gold rule along the open tab's top
+            self.create_rectangle(r, 0, w - r - 1, 1, fill=ACCENT, outline=ACCENT)
         colour = ACCENT if self.on else (FG if self.hover else DIM)
-        self.create_text(self.padx, h // 2, text=self.text, anchor="w", font=self.font, fill=colour)
+        self.create_text(w // 2, bottom // 2 + (0 if self.on else 2), text=self.text, anchor="center",
+                         font=self.font, fill=colour)
 
 
 def two_columns(box):
@@ -894,10 +910,51 @@ def wrapping(label):
     return label
 
 
+# The settings tabs in two columns of groups (007's layout, user 6 Dec; from a mockup after Rocket League's settings):
+# each column a grid of name (right-aligned, capitals) and control; the descriptions in one line at the bottom of the
+# page, for the setting the mouse is over or that has the keyboard (compact boxes, made by SettingsView._page).
+LABEL_WIDTH = 150
+
+
+def compact(box):
+    return getattr(box, "compact", False)
+
+
+def make_compact(box, hint):
+    """box laid out as one column of a compact page: hint(name, text) shows a description at the bottom."""
+    box.compact = True
+    box.hint = hint
+    box.columnconfigure(0, minsize=LABEL_WIDTH + 14, weight=0)
+    box.columnconfigure(1, weight=1)
+    return box
+
+
+def bind_hint(widget, show):
+    """show() when the mouse goes over widget or anything in it, or one of them gets the keyboard."""
+    widget.bind("<Enter>", lambda _e: show(), add="+")
+    widget.bind("<FocusIn>", lambda _e: show(), add="+")
+    for child in widget.winfo_children():
+        bind_hint(child, show)
+
+
 def note(box, row, text):
     """A small grey explanation of a setting. Right after a setting (row - 1 is its row) it goes in the setting's own
     cell under its name, so the name and the note share one grid row and the control sits centred beside both (user,
-    27 Nov); anywhere else it gets a row of its own in the left column."""
+    27 Nov); anywhere else it gets a row of its own in the left column.
+    In a compact box (6 Dec) the explanation of the row above becomes that row's description in the page's bottom
+    line; one with no row above (a page's opening remark) stays on the page, in light gold across the column."""
+    if compact(box):
+        targets = box.grid_slaves(row=row - 1) if row > 0 else []
+        if targets:
+            names = getattr(box, "setting_names", {})
+            above = [r for r in names if r <= row - 1]
+            name = names[max(above)] if above else ""  # a row of buttons takes the setting above's name
+            for widget in targets:
+                bind_hint(widget, lambda n=name, t=tr(text): box.hint(n, t))
+            return
+        label = wrapping(tk.Label(box, text=tr(text), font=("Segoe UI", 9, "bold"), fg=ACCENT_HOVER, bg=PANEL))
+        label.grid(row=row, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+        return
     cell = getattr(box, "setting_cells", {}).get(row - 1)
     label = wrapping(tk.Label(cell or box, text=tr(text), font=("Segoe UI", 8), fg=DIM, bg=PANEL))
     if cell:
@@ -906,13 +963,29 @@ def note(box, row, text):
         label.grid(row=row, column=0, sticky="ew", pady=(0, 4), padx=(0, 16))
 
 
+def remark(box, row, text):
+    """Text on the page itself, across a compact column (not a description in the bottom line): the default keys."""
+    label = wrapping(tk.Label(box, text=tr(text), font=("Segoe UI", 9), fg=DIM, bg=PANEL))
+    label.grid(row=row, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+    return label
+
+
 def setting_name(box, row, text, pady=2):
-    """A setting's name in the left column, wrapped like the notes: in a cell of its own that its note joins."""
-    cell = tk.Frame(box, bg=PANEL)
-    cell.grid(row=row, column=0, sticky="ew", pady=(5, 5), padx=(0, 16))
+    """A setting's name in the left column, wrapped like the notes: in a cell of its own that its note joins.
+    Compact: right-aligned against its control, in capitals."""
     if not hasattr(box, "setting_cells"):
         box.setting_cells = {}
+        box.setting_names = {}
+    cell = tk.Frame(box, bg=PANEL)
     box.setting_cells[row] = cell
+    box.setting_names[row] = tr(text)
+    if compact(box):
+        cell.grid(row=row, column=0, sticky="e", pady=4, padx=(0, 14))
+        label = tk.Label(cell, text=tr(text).upper(), font=("Segoe UI", 8, "bold"), fg=FG, bg=PANEL,
+                         wraplength=LABEL_WIDTH, justify="right", anchor="e")
+        label.pack(anchor="e")
+        return label
+    cell.grid(row=row, column=0, sticky="ew", pady=(5, 5), padx=(0, 16))
     label = wrapping(tk.Label(cell, text=tr(text), font=("Segoe UI", 10), fg=FG, bg=PANEL))
     label.pack(fill="x")
     return label
@@ -932,45 +1005,42 @@ class SettingsView(tk.Frame):
         self.scrollers = {}
         self.bind_all("<MouseWheel>", self._wheel)
 
-        # The artwork banner (user, 6 Dec), with the launcher's version and language at its top right; plain text
-        # without banner.png.
-        art = banner(self)
-        if art:
-            art.pack(fill="x")
-            head = tk.Frame(art, bg=BG)
-            art.create_window(art.picture.width() - 24, 12, window=head, anchor="ne")
-        else:
-            head = tk.Frame(self, bg=BG)
-            head.pack(fill="x", padx=28, pady=(20, 4))
-            tk.Label(head, text=TITLE_TEXT, font=TITLE_FONT, fg=ACCENT, bg=BG).pack(side="left")
+        # 007's layout (user, 6 Dec 20:22): the artwork at the top, with the launcher language, the update notice,
+        # PLAY and the launcher's version in the space at the right.
+        head = self.head = PosterHeader(self, "L")
+        head.pack(fill="x")
         # The game's language decides the launcher's; when it isn't English, English is offered as a backup for the
         # launcher's text only (never the game's). A game in English shows no buttons (user, 4 Dec).
         choices = launcher_choices(self.s, info)
         self.s["language"] = game_language(self.s, info)
         self.vars["launcher_language"] = tk.StringVar(value=launcher_language(self.s, info))
+        self.head_top = 30
         if len(choices) > 1:
             names = [launcher_text.NATIVE_NAMES.get(c, c).upper() if c == "ja" else c.upper() for c in choices]
             group = self._buttons(head, BG, names, lambda: choices.index(self.vars["launcher_language"].get()),
                                   lambda i: self._launcher_language(choices[i]), self.vars["launcher_language"],
                                   width=5)
-            group.pack(side="right", anchor="s")
-            if art:  # its name as text on the picture, left of the buttons (a label would put a box on it)
-                group.update_idletasks()
-                art.create_text(art.picture.width() - 24 - group.winfo_reqwidth() - 8, 12 + group.winfo_reqheight() // 2,
-                                anchor="e", fill=FG, font=("Segoe UI", 9), text=tr("Launcher language"))
-            else:
-                tk.Label(head, text=tr("Launcher language"), font=("Segoe UI", 9), fg=DIM, bg=BG
-                         ).pack(side="right", anchor="s", padx=(16, 6), pady=(0, 2))
-        if art:
-            if len(choices) == 1:
-                head.destroy()
-            art.create_text(art.picture.width() - 26, art.picture.height() - 8, anchor="se", fill=DIM,
-                            font=("Segoe UI", 9), text=tr("Launcher {version}", version=VERSION))
-        else:
-            tk.Label(head, text=tr("Launcher {version}", version=VERSION), font=("Segoe UI", 9), fg=DIM, bg=BG
-                     ).pack(side="right", anchor="s", pady=(0, 2))
-        self.update_line = tk.Frame(self, bg=BG)
-        self.update_line.pack(fill="x", padx=28)
+            head.put(group, 36, 18)
+            head.update_idletasks()
+            head.text_right(36 + group.winfo_reqwidth() + 10, 18 + group.winfo_reqheight() // 2,
+                            text=tr("Launcher language"), font=("Segoe UI", 9), fill=DIM, anchor="e")
+            self.head_top = 18 + group.winfo_reqheight() + 12
+        # PLAY in the space at the right (007's layout; in the footer until then), the update notice just above it
+        # (its details on the Game files tab), the launcher's version under it.
+        self.update_item = head.text_right(36, self.head_top, text="", font=("Segoe UI", 8, "bold"),
+                                           fill=ACCENT_HOVER)
+        head.tag_bind(self.update_item, "<Button-1>", lambda _e: self.show_tab("Game files"))
+        head.tag_bind(self.update_item, "<Enter>", lambda _e: head.configure(cursor="hand2"))
+        head.tag_bind(self.update_item, "<Leave>", lambda _e: head.configure(cursor=""))
+        # Sized to the text (padx), not a fixed width: the translations are longer.
+        play = tk.Button(head, text=tr("Play").upper(), command=self.play, font=(HEAD_FONT, 16), bg=ACCENT, padx=40,
+                         fg=ON_ACCENT, activebackground=ACCENT_HOVER, activeforeground=ON_ACCENT, bd=0, pady=4,
+                         cursor="hand2")
+        head.put(play, 36, self.head_top + 18)
+        head.update_idletasks()
+        self.version_item = head.text_right(36, self.head_top + 26 + play.winfo_reqheight(),
+                                            text=tr("Launcher {version}", version=VERSION).upper(),
+                                            font=("Segoe UI", 8), fill=DIM)
         self.needs_rebuild = version_key(built_version(info)) < version_key(GAME_VERSION)
         if self.needs_rebuild:
             self._banner(tr("Your game was built with {built}; this launcher is {version}. Reinstall to rebuild the "
@@ -989,130 +1059,172 @@ class SettingsView(tk.Frame):
         self.check_achievements()
 
         body = tk.Frame(self, bg=BG)
-        nav = tk.Frame(body, bg=BG, width=180)
-        nav.pack(side="left", fill="y")  # level with the page (user, 27 Nov)
-        nav.pack_propagate(False)
+        # The tabs in a row above the page (007's layout, user 6 Dec; a list on the left until then).
+        nav = tk.Frame(body, bg=BG)
+        nav.pack(side="top", fill="x")
         self.pages_frame = tk.Frame(body, bg=PANEL)
-        self.pages_frame.pack(side="left", fill="both", expand=True)
+        self.pages_frame.pack(side="top", fill="both", expand=True)
         self.pages, self.tab_buttons = {}, {}
+        # All in one row at the window's width (904 px inside the margins): the longer translations get less space
+        # around the names, then a smaller size.
+        room = 900
+        for size, padx in ((12, 14), (12, 9), (11, 7), (10, 6)):
+            font = tkfont.Font(self, font=(HEAD_FONT, size))
+            if sum(font.measure(tr(n).upper()) + 2 * padx + 2 for n in TABS) <= room:
+                break
         for name in TABS:
-            b = RoundedTab(nav, tr(name), lambda n=name: self.show_tab(n))
-            b.pack(fill="x", pady=(0, 2))
+            b = RoundedTab(nav, tr(name), lambda n=name: self.show_tab(n), font=(HEAD_FONT, size), padx=padx)
+            b.pack(side="left", anchor="s", padx=(0, 2))
             self.tab_buttons[name] = b
 
+        # The tabs in two columns of groups (007's layout, user 6 Dec): each page's box is its left column, box.right
+        # its right one; a note describes the row above it in the page's bottom line (compact boxes, note()).
         box = self._page("Game files")
-        # The same two columns as the settings tabs: what each thing is on the left, its buttons on the right.
-        setting_name(box, 0, "Install location")
-        note(box, 1, str(info['game']) + install_summary(self.s, info))
-        self._button_stack(box, 0, [(tr("Reinstall from a disc image..."), on_reinstall),
-                                    (tr("Use a different install..."), on_locate)], pady=(2, 18))
-        setting_name(box, 2, "Help")
-        note(box, 3, "If the game crashes or misbehaves: the logs show what happened, and a crash report gathers them "
+        right = box.right
+        self._subheading(box, 0, "Install")
+        setting_name(box, 1, "Install location")
+        tk.Label(box, text=str(info['game']) + install_summary(self.s, info), font=("Segoe UI", 9), fg=DIM, bg=PANEL,
+                 wraplength=230, justify="left", anchor="w").grid(row=1, column=1, sticky="ew", pady=4)
+        self._button_stack(box, 2, [(tr("Reinstall from a disc image..."), on_reinstall),
+                                    (tr("Use a different install..."), on_locate)])
+        note(box, 3, "Reinstall builds the game again from your disc image or extracted folder, after a problem or "
+                     "for another disc. A different install uses a game already installed somewhere else, such as "
+                     "after moving it. Your saves and settings stay either way.")
+        self._subheading(box, 4, "Help")
+        self._button_stack(box, 5, [(tr("Open logs"), self.open_logs), (tr("Save crash report"), self.crash_report)])
+        note(box, 6, "If the game crashes or misbehaves: the logs show what happened, and a crash report gathers them "
                      "into one file to send with a bug report.")
-        self._button_stack(box, 2, [(tr("Open logs"), self.open_logs),
-                                    (tr("Save crash report"), self.crash_report),
-                                    (tr("Check for updates"), lambda: self.check_updates(manual=True))])
-        self._toggle(box, 4, "detailed_logs", "Detailed logs")
-        note(box, 5, "The renderer's status lines every 10 seconds instead of every minute. Turn on when a developer "
+        self._toggle(box, 7, "detailed_logs", "Detailed logs")
+        note(box, 8, "The renderer's status lines every 10 seconds instead of every minute. Turn on when a developer "
                      "asks for logs. Each start begins a new log; the one before is kept as game.previous.log.")
-        self._subheading(box, 6, "Game")
-        setting_name(box, 7, "Shader cache")
-        note(box, 8, "The renderer's pipelines, kept so later starts are quicker. Clearing makes the next start build "
-                     "them again (a little slower at first).")
-        self._button_stack(box, 7, [(tr("Clear and rebuild"), self.clear_shader_cache)])
-        setting_name(box, 9, "Game settings file (wwof.toml)")
-        note(box, 10, "A setting changed in wwof.toml or in the game's debug menu is kept until you change it here; "
-                      "the setting shows a note while it is. This puts all of the launcher's settings back into it "
-                      "at the next Play.")
-        self._button_stack(box, 9, [(tr("Use the launcher's settings"), self.use_launcher_settings)])
+        self._subheading(right, 0, "Game")
+        setting_name(right, 1, "Shader cache")
+        self._button_stack(right, 1, [(tr("Clear and rebuild"), self.clear_shader_cache)])
+        note(right, 2, "The renderer's pipelines, kept so later starts are quicker. Clearing makes the next start "
+                       "build them again (a little slower at first).")
+        setting_name(right, 3, "Game settings file (wwof.toml)")
+        self._button_stack(right, 3, [(tr("Use the launcher's settings"), self.use_launcher_settings)])
+        note(right, 4, "A setting changed in wwof.toml or in the game's debug menu is kept until you change it here; "
+                       "the setting shows a note while it is. This puts all of the launcher's settings back into it "
+                       "at the next Play.")
+        # Check for updates in a section of its own, under Game, with the version it would replace.
+        self._subheading(right, 5, "Updates")
+        tk.Label(right, text=tr("Launcher {version}", version=VERSION).upper(), font=("Segoe UI", 8, "bold"), fg=FG,
+                 bg=PANEL).grid(row=6, column=0, sticky="e", padx=(0, 14), pady=4)
+        self._button_stack(right, 6, [(tr("Check for updates"), lambda: self.check_updates(manual=True))])
+        # An update's details: the new version, Download and update, What's new; the header's notice opens this tab.
+        self.update_row = tk.Frame(right, bg=PANEL)
+        self.update_row.grid(row=7, column=1, sticky="ew", pady=(2, 0))
 
         box = self._page("Display")
-        self._toggle(box, 0, "fullscreen", "Fullscreen")
-        self._choice(box, 1, "resolution", "Output resolution", RESOLUTIONS, ["720p", "1080p", "1440p", "4K"])
-        self._choice(box, 2, "render_scale", "Render resolution (sharper, slower)", SCALES,
+        right = box.right
+        self._subheading(box, 0, "Window")
+        self._toggle(box, 1, "fullscreen", "Fullscreen")
+        self._choice(box, 2, "resolution", "Output resolution", RESOLUTIONS, ["720p", "1080p", "1440p", "4K"])
+        self._toggle(box, 3, "vsync", "V-sync")
+        note(box, 4, "Off can smooth heavy scenes, with some tearing.")
+        self._subheading(box, 5, "Picture")
+        self._choice(box, 6, "render_scale", "Render resolution (sharper, slower)", SCALES,
                      ["720p", "1080p", "1440p", "2160p"])
-        note(box, 3, "The game draws at 720p; the render resolution is what the native renderer draws it at. "
+        note(box, 7, "The game draws at 720p; the render resolution is what the native renderer draws it at. "
                      "Output resolution is the size of the picture on your screen. Higher render resolutions are new "
                      "in this game: report anything that looks wrong at them.")
-        self._choice(box, 4, "aa", "Anti-aliasing", AA, ["Off", "SMAA", "FXAA"])
+        self._choice(box, 8, "aa", "Anti-aliasing", AA, ["Off", "SMAA", "FXAA"])
         if IS_WINDOWS:  # the Linux SDK is built without FidelityFX (tools/build_sdk.sh)
-            self._choice(box, 5, "upscaling", "Upscaling", UPSCALING, ["Bilinear", "FSR 1", "CAS"])
-            note(box, 6, "How the picture is scaled to your screen. FSR 1 upscales with sharper edges than bilinear: "
-                         "best with a render resolution below the output (e.g. 1440p on a 4K screen).")
-        self._choice(box, 7, "fps", "Frame rate", FPS, ["30", "60", "90", "120", "\u221e"])  # \u221e: uncapped (user, 4 Dec)
-        note(box, 8, "60 is the original. 90, 120 and \u221e (uncapped) are new: report anything that runs too fast "
-                     "or too slow. With V-sync on, the frame rate stays at or below your screen's refresh rate.")
-        self._toggle(box, 9, "vsync", "V-sync")
-        note(box, 10, "Off can smooth heavy scenes, with some tearing.")
-        self._choice(box, 11, "fps_counter", "FPS counter", FPS_COUNTER, ["Off", "FPS", "Detailed"])
-        self._toggle(box, 12, "hide_achievements", "Achievement pop-ups", invert=True)
+            self._choice(box, 9, "upscaling", "Upscaling", UPSCALING, ["Bilinear", "FSR 1", "CAS"])
+            note(box, 10, "How the picture is scaled to your screen. FSR 1 upscales with sharper edges than bilinear: "
+                          "best with a render resolution below the output (e.g. 1440p on a 4K screen).")
+        self._subheading(right, 0, "Frame rate")
+        self._choice(right, 1, "fps", "Frame rate", FPS, ["30", "60", "90", "120", "∞"])  # ∞: uncapped (user, 4 Dec)
+        note(right, 2, "60 is the original. 90, 120 and ∞ (uncapped) are new: report anything that runs too fast "
+                       "or too slow. With V-sync on, the frame rate stays at or below your screen's refresh rate.")
+        self._subheading(right, 3, "Overlays")
+        self._choice(right, 4, "fps_counter", "FPS counter", FPS_COUNTER, ["Off", "FPS", "Detailed"])
+        self._toggle(right, 5, "hide_achievements", "Achievement pop-ups", invert=True)
 
         box = self._page("Graphics")
-        self._slider(box, 0, "brightness", "Brightness (%)", 50, 200, 5)
-        note(box, 1, "On top of the game's own brightness setting (Options in the game). Black and white stay as they "
+        right = box.right
+        self._subheading(box, 0, "Picture")
+        self._slider(box, 1, "brightness", "Brightness (%)", 50, 200, 5)
+        note(box, 2, "On top of the game's own brightness setting (Options in the game). Black and white stay as they "
                      "are.")
-        self._choice(box, 2, "texture_filtering", "Texture filtering", TEXTURE_FILTERING, ["Original", "4x", "8x", "16x"])
-        note(box, 3, "Keeps floors and walls sharp at an angle. The HUD and text keep the game's own filtering.")
-        self._choice(box, 4, "render_threads", "Render threads", RENDER_THREADS, ["Auto", "1", "2", "3", "4"])
-        note(box, 5, tr("2 records the drawing on a second thread: faster in busy scenes. 3 also copies textures on "
-                        "a third thread, for fewer hitches when areas load. 4 also copies the game's changing data on "
-                        "a fourth. Auto picks {n} on this PC. Go back to 1 if the picture flickers or objects go "
-                        "missing.", n=auto_render_threads()))
+        self._choice(box, 3, "texture_filtering", "Texture filtering", TEXTURE_FILTERING, ["Original", "4x", "8x", "16x"])
+        note(box, 4, "Keeps floors and walls sharp at an angle. The HUD and text keep the game's own filtering.")
+        self._subheading(right, 0, "Performance")
+        self._choice(right, 1, "render_threads", "Render threads", RENDER_THREADS, ["Auto", "1", "2", "3", "4"])
+        note(right, 2, tr("2 records the drawing on a second thread: faster in busy scenes. 3 also copies textures on "
+                          "a third thread, for fewer hitches when areas load. 4 also copies the game's changing data "
+                          "on a fourth. Auto picks {n} on this PC. Go back to 1 if the picture flickers or objects go "
+                          "missing.", n=auto_render_threads()))
 
         box = self._page("Audio")
         # No game language setting: the disc decides it, or on the English/French disc the choice made in the
         # installer (a reinstall changes it). User, 4 Dec.
-        self._choice(box, 0, "audio_buffer", "Audio buffer", AUDIO_BUFFER)
-        note(box, 1, "Raise if the sound crackles or cuts out: the game gets more time to prepare its sound. Each "
+        self._subheading(box, 0, "Sound")
+        self._choice(box, 1, "audio_buffer", "Audio buffer", AUDIO_BUFFER)
+        note(box, 2, "Raise if the sound crackles or cuts out: the game gets more time to prepare its sound. Each "
                      "step adds a little delay (Normal about 40 ms, Large 85 ms, Largest 170 ms).")
 
         box = self._page("Controls")
-        self._choice(box, 0, "input_device", "Input device", INPUT_DEVICES, ["Auto", "KBM", "XBOX", "PS"])
-        note(box, 1, "Auto plays with a controller, with Xbox or PlayStation buttons to match the one connected.")
-        # Only the chosen device's settings are shown: controller ones for Auto, Xbox and PlayStation, keyboard ones
-        # for keyboard and mouse (user 6 Dec).
-        pad = self.pad_settings = tk.Frame(box, bg=PANEL)
-        two_columns(pad)
-        pad.grid(row=2, column=0, columnspan=2, sticky="ew")
+        right = box.right
+        self._subheading(box, 0, "Input")
+        self._choice(box, 1, "input_device", "Input device", INPUT_DEVICES, ["Auto", "KBM", "XBOX", "PS"])
+        note(box, 2, "Auto plays with a controller, with Xbox or PlayStation buttons to match the one connected.")
+        # Only the chosen device's settings are shown, in the right column: controller ones for Auto, Xbox and
+        # PlayStation, keyboard ones for keyboard and mouse (user 6 Dec).
+        pad = self.pad_settings = make_compact(tk.Frame(right, bg=PANEL), right.hint)
+        pad.grid(row=0, column=0, columnspan=2, sticky="ew")
         self._subheading(pad, 0, "Controller")
         self._slider(pad, 1, "deadzone", "Extra stick dead zone (%)", 0, 40, 1)
         note(pad, 2, "On top of the game's own; raise it if the camera or Wesley drifts on his own. 0: the game's "
                      "alone.")
         self._toggle(pad, 3, "vibration", "Controller vibration")
-        kbm = self.kbm_settings = tk.Frame(box, bg=PANEL)
-        two_columns(kbm)
-        kbm.grid(row=3, column=0, columnspan=2, sticky="ew")
+        kbm = self.kbm_settings = make_compact(tk.Frame(right, bg=PANEL), right.hint)
+        kbm.grid(row=0, column=0, columnspan=2, sticky="ew")
         self._subheading(kbm, 0, "Keyboard and mouse")
         self._slider(kbm, 1, "mouse_sensitivity", "Mouse sensitivity (%)", 10, 300, 5)
         note(kbm, 2, "How fast the camera turns with the mouse. 100 is the default.")
         self._toggle(kbm, 3, "mouse_invert", "Invert mouse up/down")
-        note(kbm, 4, KBM_KEYS)
-        note(kbm, 5, "The prompts show your keys, or a controller's buttons while you use one. Hold the back key "
-                     "(E) on the title menu to quit.")
+        remark(kbm, 4, KBM_KEYS)
+        remark(kbm, 5, "The prompts show your keys, or a controller's buttons while you use one. Hold the back key "
+                       "(E) on the title menu to quit.")
         self.vars["input_device"].trace_add("write", lambda *_: self._input_device_changed())
         self._input_device_changed()
 
-        # The same two columns as Game files: what's there on the left, the buttons on the right.
+        # Laid out as 007's (user, 6 Dec): a gold heading, the summary on the left with the four buttons beside it on
+        # the right, then the saves as a plain striped table with gold column headings.
         box = self._page("Saves", scroll=False)
-        two_columns(box)
-        setting_name(box, 0, "Saves")
-        self.saves_label = wrapping(tk.Label(box.setting_cells[0], text="", font=("Segoe UI", 8), fg=DIM, bg=PANEL))
-        self.saves_label.pack(fill="x", pady=(1, 0))
-        self._button_stack(box, 0, [(tr("Open saves folder"), self.open_saves),
-                                    (tr("Back up saves"), self.backup_saves),
-                                    (tr("Restore saves..."), self.restore_saves),
-                                    (tr("Refresh"), self.refresh_saves)], pady=(2, 10))
+        box.columnconfigure(0, weight=1)
+        tk.Label(box, text=tr("Saves").upper(), font=(HEAD_FONT, 15), fg=ACCENT, bg=PANEL).grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        self.saves_label = wrapping(tk.Label(box, text="", font=("Segoe UI", 9), fg=DIM, bg=PANEL))
+        self.saves_label.grid(row=1, column=0, sticky="ew", padx=(0, 16))
+        row = tk.Frame(box, bg=PANEL)
+        row.grid(row=1, column=1, sticky="e")
+        for i, (text, cmd) in enumerate(((tr("Open saves folder"), self.open_saves),
+                                         (tr("Back up saves"), self.backup_saves),
+                                         (tr("Restore saves..."), self.restore_saves),
+                                         (tr("Refresh"), self.refresh_saves))):
+            button = self._button(row, PANEL, text, cmd)
+            button.winfo_children()[0].config(width=0, padx=12, pady=3)
+            button.pack(side="left", padx=(0 if i == 0 else 8, 0))
         style = ttk.Style(self)
-        style.configure("Saves.Treeview", background=BG, fieldbackground=BG, foreground=FG, rowheight=24,
-                        borderwidth=0)
-        style.configure("Saves.Treeview.Heading", font=("Segoe UI", 9, "bold"))
+        style.configure("Saves.Treeview", background=PANEL, fieldbackground=PANEL, foreground=FG, rowheight=30,
+                        borderwidth=0, relief="flat", font=("Segoe UI", 9))
+        style.layout("Saves.Treeview", [("Treeview.treearea", {"sticky": "nswe"})])  # no border
+        style.configure("Saves.Treeview.Heading", font=("Segoe UI", 8, "bold"), background=PANEL,
+                        foreground=ACCENT_HOVER, relief="flat", borderwidth=0, padding=(6, 6))
+        style.map("Saves.Treeview.Heading", background=[("active", PANEL)], relief=[("active", "flat")])
+        style.map("Saves.Treeview", background=[("selected", UNLIT_HOVER)], foreground=[("selected", FG)])
         tree_box = tk.Frame(self.pages["Saves"], bg=PANEL)
-        tree_box.pack(fill="both", expand=True, pady=(4, 0))
+        tree_box.pack(fill="both", expand=True, pady=(12, 0))
         self.saves_tree = ttk.Treeview(tree_box, style="Saves.Treeview", show="headings",
                                        columns=("name", "modified", "size"))
+        self.saves_tree.tag_configure("odd", background="#241b10")  # every other row a shade lighter
         for col, text, width in (("name", "Save", 300), ("modified", "Last saved", 150), ("size", "Size", 70)):
-            self.saves_tree.heading(col, text=tr(text, "column"), anchor="w")
-            self.saves_tree.column(col, width=width, anchor="w", stretch=col == "name")
+            anchor = "e" if col == "size" else "w"
+            self.saves_tree.heading(col, text=tr(text, "column").upper(), anchor=anchor)
+            self.saves_tree.column(col, width=width, anchor=anchor, stretch=col != "size")
         bar = SlimScrollbar(tree_box, self.saves_tree.yview, PANEL)
         self.saves_tree.configure(yscrollcommand=bar.set)
         self.saves_tree.pack(side="left", fill="both", expand=True)
@@ -1123,50 +1235,62 @@ class SettingsView(tk.Frame):
         self.achievements_box = tk.Frame(self.pages["Achievements"], bg=PANEL)
         self.achievements_box.pack(fill="both", expand=True)
 
-        # Credits: what the port is built on, laid out like the settings: what it is on the left, its website on
-        # the right.
-        box = self._page("Credits")
-        row = 0
-        for title, text, url in CREDITS:
-            setting_name(box, row, title)
-            note(box, row + 1, text)
+        # Credits in two columns (007's layout, user 6 Dec): each name in gold, what it gave the port, its website.
+        box = self._page("Credits", hints=False)
+        for i, (title, text, url) in enumerate(CREDITS):
+            col, r = (box, box.right)[i % 2], (i // 2) * 3
+            tk.Label(col, text=title, font=(HEAD_FONT, 13), fg=ACCENT, bg=PANEL).grid(
+                row=r, column=0, columnspan=2, sticky="w", pady=(12 if r else 0, 0))
+            wrapping(tk.Label(col, text=tr(text), font=("Segoe UI", 9), fg=FG, bg=PANEL)).grid(
+                row=r + 1, column=0, columnspan=2, sticky="ew")
             if url:
-                self._button_stack(box, row, [(tr("Website"), lambda u=url: webbrowser.open(u))])
-            row += 2
-        note(box, row, "Wanted: Weapons of Fate is a trademark of its owners. This project is not affiliated with or "
-                       "endorsed by Warner Bros. Interactive Entertainment, GRIN, Universal Pictures or Microsoft.")
+                link_button(col, url.split("://", 1)[-1], lambda u=url: webbrowser.open(u)).grid(
+                    row=r + 2, column=0, columnspan=2, sticky="w")
+        wrapping(tk.Label(box.master, text=tr("Wanted: Weapons of Fate is a trademark of its owners. This project is "
+                                              "not affiliated with or endorsed by Warner Bros. Interactive "
+                                              "Entertainment, GRIN, Universal Pictures or Microsoft."),
+                          font=("Segoe UI", 8), fg=DIM, bg=PANEL)).grid(
+            row=1, column=0, columnspan=2, sticky="ew", pady=(16, 0))
         self.show_tab("Game files")  # always opens here, whichever tab was open last time
 
-        foot = tk.Frame(self, bg=BG)
-        foot.pack(side="bottom", fill="x", padx=28, pady=18)
-        # Sized to the text (padx), not a fixed width: the translations are longer.
-        tk.Button(foot, text=tr("Play").upper(), command=self.play, font=(HEAD_FONT, 15), bg=ACCENT, padx=34,
-                  fg=ON_ACCENT, activebackground=ACCENT_HOVER, activeforeground=ON_ACCENT, bd=0, pady=8
-                  ).pack(side="left")
+        # The ground (007's layout, user 6 Dec): one row since Play moved to the header. Save settings and Quit on
+        # the left, the status line, then "Close launcher when the game starts" and Defaults on the right.
+        foot = self.foot = GroundBar(self, height=62, rows=(31,))
+        foot.pack(side="bottom", fill="x")
+        on = foot.bg_at(0)
         # Footer buttons sized to their text (user, 29 Nov: "Save settings" and "Defaults" were cut off in the
         # translations), not to a fixed width.
-        tk.Button(foot, text=tr("Save settings"), padx=16, command=self.save, font=("Segoe UI", 12), bd=0, pady=8,
-                  fg=FG, bg="#22190f", activebackground="#2e2214", activeforeground=FG,
-                  highlightthickness=1, highlightbackground=ACCENT).pack(side="left", padx=(10, 0))
-        tk.Button(foot, text=tr("Quit"), padx=16, command=self.quit_launcher, font=("Segoe UI", 12),
-                  bd=0, pady=8).pack(side="left", padx=10)
-        tk.Button(foot, text=tr("Defaults"), padx=14, command=self.reset, font=("Segoe UI", 11),
-                  bd=0, pady=6).pack(side="right")
-        # The status line, with "Close launcher when the game starts" at its right (user, 29 Nov: in the footer the
-        # translated buttons pushed it off). A switch without the Enabled/Disabled word.
-        status_line = tk.Frame(self, bg=BG)
-        status_line.pack(side="bottom", fill="x", padx=28)
+        save_button = tk.Button(foot, text=tr("Save settings"), padx=14, command=self.save, font=("Segoe UI", 10),
+                                bd=0, pady=5, fg=ON_GROUND, bg=on, activebackground=GROUND_TOP,
+                                activeforeground=ON_GROUND, highlightthickness=1, highlightbackground=ON_GROUND_DIM,
+                                cursor="hand2")
+        foot.add(save_button, gap=4)
+        quit_button = tk.Button(foot, text=tr("Quit"), padx=10, command=self.quit_launcher, font=("Segoe UI", 10),
+                                bd=0, pady=5, fg=ON_GROUND, bg=on, activebackground=GROUND_TOP,
+                                activeforeground=ON_GROUND, cursor="hand2")
+        foot.add(quit_button, gap=14)
+        foot.add(tk.Button(foot, text=tr("Defaults"), padx=4, command=self.reset, font=("Segoe UI", 9, "underline"),
+                           bd=0, pady=4, fg=ON_GROUND_DIM, bg=on, activebackground=on,
+                           activeforeground=ON_GROUND, cursor="hand2"), side="right", gap=14)
+        # "Close launcher when the game starts" (user, 29 Nov): a switch without the Enabled/Disabled word.
         v = self.vars["close_on_play"] = tk.BooleanVar(value=self.s["close_on_play"])
-        self._slide_switch(status_line, v, BG).pack(side="right", padx=(6, 0))
-        tk.Label(status_line, text=tr("Close launcher when the game starts"), font=("Segoe UI", 9), fg=DIM, bg=BG
-                 ).pack(side="right")
+        foot.add(self._slide_switch(foot, v, on), side="right", gap=6)
+        foot.add_text(side="right", row=0, text=tr("Close launcher when the game starts"), font=("Segoe UI", 9),
+                      fill=ON_GROUND_DIM)
         self.status = tk.StringVar(value=tr("Settings are saved with Save settings, or when you press Play."))
-        tk.Label(status_line, textvariable=self.status, font=("Segoe UI", 9), fg=DIM, bg=BG, wraplength=430,
-                 justify="left", anchor="w").pack(side="left", fill="x", expand=True)
-        # The newest save, above the status line. The AI translation note shares its line, at the right.
+        status_item = foot.add_text(side="left", row=0, text=self.status.get(), font=("Segoe UI", 9),
+                                    fill=ON_GROUND_DIM, width=300)
+        self.status.trace_add("write", lambda *_: foot.itemconfigure(status_item, text=self.status.get()))
+
+        def fit_status(e):
+            # The status line wraps in the room between Quit and "Close launcher...".
+            used = save_button.winfo_reqwidth() + 4 + quit_button.winfo_reqwidth() + 14 + foot.row_width("right", 0)
+            foot.itemconfigure(status_item, width=max(160, e.width - 2 * foot.PAD - used - 16))
+        foot.bind("<Configure>", fit_status, add="+")
+        # The newest save, above the ground; the AI translation note at the right of the same line.
         self.last_save = tk.StringVar(value="")
         line = tk.Frame(self, bg=BG)
-        line.pack(side="bottom", fill="x", padx=28)
+        line.pack(side="bottom", fill="x", padx=(40, 36), pady=(0, 6))
         tk.Label(line, textvariable=self.last_save, font=("Segoe UI", 9, "bold"), fg=FG, bg=BG,
                  justify="left").pack(side="left")
         if launcher_text.language() != "en":
@@ -1177,7 +1301,7 @@ class SettingsView(tk.Frame):
         top = self.winfo_toplevel()
         top.bind("<FocusIn>", lambda e: (self.refresh_last_save(), self.refresh_overrides()) if e.widget is top
                  else None, add="+")
-        body.pack(fill="both", expand=True, padx=28, pady=(14, 4))
+        body.pack(fill="both", expand=True, padx=(40, 36), pady=(10, 4))
         # A launcher setting clicked is written at the next Play, even if set back to the same value (TOUCHED). Added
         # after the window is built, so only the player's own changes (and what they cause) count.
         for key, var in self.vars.items():
@@ -1234,8 +1358,12 @@ class SettingsView(tk.Frame):
             text = tr("Set in wwof.toml, which the game uses: {values}. Click this setting to use the launcher's value "
                       "again.", values=", ".join(f"{n} = {values.get(n, '?')}" for n in names))
             if label is None:
-                label = self.override_labels[key] = wrapping(tk.Label(cell, font=("Segoe UI", 8, "bold"), fg=ACCENT,
-                                                                      bg=PANEL))
+                label = tk.Label(cell, font=("Segoe UI", 8, "bold"), fg=ACCENT, bg=PANEL)
+                if compact(cell.master):  # the narrow name column: a fixed wrap, right-aligned like the name
+                    label.configure(wraplength=LABEL_WIDTH, justify="right", anchor="e")
+                else:
+                    wrapping(label)
+                self.override_labels[key] = label
             label.configure(text=text)
             label.pack(fill="x", pady=(1, 0))
 
@@ -1246,7 +1374,7 @@ class SettingsView(tk.Frame):
                            "changed there or in the game's debug menu."))
 
     # widgets ------------------------------------------------------------
-    def _page(self, title, scroll=True):
+    def _page(self, title, scroll=True, hints=True):
         """A tab's page. With scroll, its settings sit in a canvas with a scroll bar that shows when they don't fit;
         without (Saves, Achievements), the page lays out its own scrolling list."""
         if not scroll:
@@ -1259,6 +1387,22 @@ class SettingsView(tk.Frame):
             return box
         page = tk.Frame(self.pages_frame, bg=PANEL)
         page.place(relx=0, rely=0, relwidth=1, relheight=1)
+        # The description line at the bottom (007's layout, user 6 Dec): the setting under the mouse or with the
+        # keyboard.
+        hint_bar = tk.Frame(page, bg=PANEL, padx=22)
+        if hints:
+            hint_bar.pack(side="bottom", fill="x", pady=(0, 12))
+        tk.Frame(hint_bar, bg=EDGE, height=1).pack(fill="x", pady=(0, 8))
+        hint_name = tk.Label(hint_bar, text="", font=("Segoe UI", 8, "bold"), fg=ACCENT, bg=PANEL, anchor="nw")
+        hint_name.pack(side="left", anchor="n", padx=(0, 10))
+        hint_text = tk.Label(hint_bar, text=tr("Point to a setting to see what it does."), font=("Segoe UI", 9),
+                             fg=DIM, bg=PANEL, anchor="nw", justify="left", height=3)
+        hint_text.pack(side="left", fill="x", expand=True, anchor="n")
+        hint_text.bind("<Configure>", lambda e: hint_text.configure(wraplength=max(200, e.width - 4)))
+
+        def hint(name, text):
+            hint_name.configure(text=name.upper())
+            hint_text.configure(text=text)
         canvas = tk.Canvas(page, bg=PANEL, highlightthickness=0, bd=0)
         bar = SlimScrollbar(page, canvas.yview, PANEL)
         inner = tk.Frame(canvas, bg=PANEL, padx=22, pady=18)
@@ -1278,9 +1422,15 @@ class SettingsView(tk.Frame):
 
         inner.bind("<Configure>", fit)
         canvas.bind("<Configure>", lambda e: (canvas.itemconfigure(window, width=e.width), fit()))
-        box = tk.Frame(inner, bg=PANEL)
-        box.pack(fill="x")
-        two_columns(box)
+        # Two columns of groups (user, 6 Dec): the page's box is the left one, box.right the right one.
+        inner.columnconfigure(0, weight=1, uniform="half")
+        inner.columnconfigure(1, weight=1, uniform="half")
+        box = make_compact(tk.Frame(inner, bg=PANEL), hint)
+        box.grid(row=0, column=0, sticky="new", padx=(0, 14))
+        box.right = make_compact(tk.Frame(inner, bg=PANEL), hint)
+        box.right.grid(row=0, column=1, sticky="new", padx=(14, 0))
+        box.right.right = box.right
+        box.hint = hint
         self.pages[title] = page
         self.scrollers[title] = canvas
         return box
@@ -1297,6 +1447,13 @@ class SettingsView(tk.Frame):
             pass
 
     def _subheading(self, box, row, text):
+        if compact(box):  # a group's heading, in gold (007's layout, user 6 Dec)
+            if not hasattr(box, "setting_cells"):
+                box.setting_cells, box.setting_names = {}, {}
+            box.setting_names[row] = tr(text)  # the name a row of buttons under it describes itself with
+            tk.Label(box, text=tr(text).upper(), font=(HEAD_FONT, 13), fg=ACCENT, bg=PANEL
+                     ).grid(row=row, column=0, columnspan=2, sticky="w", pady=(16 if row else 0, 4))
+            return
         tk.Label(box, text=tr(text).upper(), font=(HEAD_FONT, 11), fg=ACCENT, bg=PANEL
                  ).grid(row=row, column=0, columnspan=2, sticky="w", pady=(14, 4))
 
@@ -1329,7 +1486,17 @@ class SettingsView(tk.Frame):
         return holder
 
     def _button_stack(self, box, row, buttons, pady=2):
-        """The right-hand column of a row: one or more buttons, one under another, as wide as the column."""
+        """The right-hand column of a row: one or more buttons, one under another, as wide as the column.
+        Compact (007's layout, user 6 Dec): two or more side by side, sharing the control column's full width equally.
+        """
+        if compact(box) and len(buttons) > 1:
+            stack = tk.Frame(box, bg=PANEL)
+            stack.grid(row=row, column=1, sticky="ew", pady=pady)
+            for i, (text, cmd) in enumerate(buttons):
+                stack.columnconfigure(i, weight=1, uniform="pair")
+                self._button(stack, PANEL, text, cmd).grid(row=0, column=i, sticky="ew",
+                                                           padx=(0 if i == 0 else 3, 0 if i == len(buttons) - 1 else 3))
+            return stack
         stack = tk.Frame(box, bg=PANEL)
         stack.grid(row=row, column=1, sticky="ew", pady=pady)
         for i, (text, cmd) in enumerate(buttons):
@@ -1445,7 +1612,8 @@ class SettingsView(tk.Frame):
         v = self.vars[key] = tk.BooleanVar(value=self.s[key])
         setting_name(box, row, text)
         self.name_cells[key] = box.setting_cells[row]
-        self._switch(box, v, PANEL, invert=invert).grid(row=row, column=1, sticky="ew", pady=2)
+        # A plain on/off switch (007's layout, user 6 Dec; an Enabled | Disabled button group until then).
+        self._slide_switch(box, v, PANEL, invert=invert).grid(row=row, column=1, sticky="w", pady=2)
 
     def _combo(self, box, row, key, text, values):
         """A settings row with a drop-down, styled and sized like the toggle button groups (user, 27 Nov)."""
@@ -1558,7 +1726,7 @@ class SettingsView(tk.Frame):
             if found and version_key(found[0]) > version_key(VERSION):
                 self._show_update(*found)
                 if manual:
-                    self.status.set(tr("Version {version} is out: \"Download and update\" above.",
+                    self.status.set(tr("Version {version} is out: \"Download and update\" on the Game files tab.",
                                        version=found[0].lstrip('vV')))
             elif manual:
                 self.status.set(tr("You have the latest version ({version}).", version=VERSION) if found
@@ -1567,17 +1735,25 @@ class SettingsView(tk.Frame):
             pass
 
     def _show_update(self, tag, url, exe_url=None):
+        """An update (007's layout, user 6 Dec): a small notice in the header above PLAY, which opens the Game files
+        tab; there, under Check for updates, the new version, Download and update and What's new."""
         if self._update_shown:
             return
         self._update_shown = True
         version = tag.lstrip("vV")
-        tk.Label(self.update_line, text=tr("Update available: {version} (you have {current}).", version=version,
-                                           current=VERSION),
-                 font=("Segoe UI", 10, "bold"), fg=ACCENT_HOVER, bg=BG).pack(side="left")
+        self.head.itemconfigure(self.update_item, text=tr("Update available").upper() + f": {version}")
+        row = self.update_row
+        for child in row.winfo_children():
+            child.destroy()
+        tk.Label(row, text=tr("{version} available (you have {current})", version=version, current=VERSION),
+                 font=("Segoe UI", 9, "bold"), fg=ACCENT_HOVER, bg=PANEL).pack(anchor="w")
+        actions = tk.Frame(row, bg=PANEL)
+        actions.pack(anchor="w", pady=(4, 0))
         if exe_url:
-            tk.Button(self.update_line, text=tr("Download and update"), font=("Segoe UI", 10, "bold"), bd=0, padx=8,
-                      command=lambda: self.download_update(version, exe_url)).pack(side="left", padx=10)
-        self._link(self.update_line, tr("What's new"), lambda: webbrowser.open(url)).pack(side="left")
+            tk.Button(actions, text=tr("Download and update"), font=("Segoe UI", 9, "bold"), bd=0, padx=10, pady=3,
+                      bg=ACCENT, fg=ON_ACCENT, activebackground=ACCENT_HOVER, activeforeground=ON_ACCENT,
+                      cursor="hand2", command=lambda: self.download_update(version, exe_url)).pack(side="left")
+        text_link(actions, tr("What's new"), lambda: webbrowser.open(url)).pack(side="left", padx=(10, 0))
 
     def download_update(self, version, exe_url):
         dest = LAUNCHER_HOME / "updates" / (f"WantedWeaponsOfFate-{version}.exe" if IS_WINDOWS else
@@ -1713,7 +1889,7 @@ class SettingsView(tk.Frame):
         for i, save in enumerate(saves):
             iid = str(i)
             self.save_paths[iid] = save["path"]
-            self.saves_tree.insert("", "end", iid=iid, values=(
+            self.saves_tree.insert("", "end", iid=iid, tags=("odd",) if i % 2 else (), values=(
                 save["name"], self._saved_at(save), tr("{n} KB", n=f"{save['size'] / 1024:.0f}")))
         where = tr("Saves folder: {folder}", folder=root)
         count = (tr("{n} saved game. ", n=1) if len(saves) == 1 else tr("{n} saved games. ", n=len(saves))) if saves \
@@ -1910,7 +2086,7 @@ class Launcher:
     def __init__(self):
         self.root = make_root(APP_NAME)
         # A fixed size: the settings tabs scroll instead (user, 25 Nov).
-        height = min(800, self.root.winfo_screenheight() - 80)  # 720 before the banner (6 Dec)
+        height = min(720, self.root.winfo_screenheight() - 80)
         self.root.geometry(f"980x{height}")
         self.root.resizable(False, False)
         self.view = None

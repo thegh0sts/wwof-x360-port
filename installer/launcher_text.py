@@ -2827,3 +2827,19 @@ TEXT = {
         'Spazio libero sufficiente: servono circa {needed} GB, {free} GB liberi',
     ),
 }
+
+
+# The launcher's layout from 007's (6 Dec): its new strings, with 007's translations.
+TEXT.update({
+    'Extra stick dead zone (%)': ('Zusätzliche Stick-Totzone (%)', 'Zone morte supplémentaire du stick (%)', 'Zona muerta extra del stick (%)', 'Zona morta extra della levetta (%)'),
+    'Input': ('Eingabe', 'Entrée', 'Entrada', 'Input'),
+    'Overlays': ('Einblendungen', 'Affichages', 'Superposiciones', 'Sovrimpressioni'),
+    'Performance': ('Leistung', 'Performances', 'Rendimiento', 'Prestazioni'),
+    'Picture': ('Bild', 'Image', 'Imagen', 'Immagine'),
+    'Point to a setting to see what it does.': ('Zeige auf eine Einstellung, um zu sehen, was sie bewirkt.', "Pointez un réglage pour voir ce qu'il fait.", 'Señala un ajuste para ver qué hace.', "Punta un'impostazione per vedere cosa fa."),
+    'Update available': ('Update verfügbar', 'Mise à jour disponible', 'Actualización disponible', 'Aggiornamento disponibile'),
+    'Updates': ('Updates', 'Mises à jour', 'Actualizaciones', 'Aggiornamenti'),
+    'Version {version} is out: "Download and update" on the Game files tab.': ('Version {version} ist da: „Herunterladen und aktualisieren“ im Tab Spieldateien.', "La version {version} est sortie : « Télécharger et mettre à jour » dans l'onglet Fichiers du jeu.", 'Ya está la versión {version}: «Descargar y actualizar» en la pestaña Archivos del juego.', 'È uscita la versione {version}: «Scarica e aggiorna» nella scheda File di gioco.'),
+    'Window': ('Fenster', 'Fenêtre', 'Ventana', 'Finestra'),
+    '{version} available (you have {current})': ('{version} verfügbar (du hast {current})', '{version} disponible (vous avez la {current})', '{version} disponible (tienes la {current})', '{version} disponibile (hai la {current})'),
+})

@@ -31,6 +31,27 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Launcher layout copied from 007's 0.3.0 (6 Dec 20:22, user: "copy the layout of qos")
+
+Ported by hand from 007's commits a079145 + 6b161f5 (its poster layout; the 3-way merge pulled in 007-only features
+such as Xbox LIVE sign-in and multiplayer settings, so it wasn't used). Now: **PosterHeader** (wwof_installer.py) draws
+`installer/art/header_L.png` (launcher, 980x170) / `header_S.png` (installer, 980x150): the RECOMP logo on the left,
+the masked figure in the middle, a dark space at the right with the launcher-language buttons, the update notice,
+**PLAY** (moved up from the footer) and the version. **Tabs in a row** above a lighter card (PANEL #1d160d; closed tabs
+TAB_OFF), names in Bahnschrift capitals, the open one gold with a gold rule on top. **Pages in two columns of groups**
+(compact boxes: names right-aligned in capitals, gold group headings; each note becomes the description in a line at
+the bottom of the page, shown for the setting under the mouse / with focus; `remark()` for text that stays on the page,
+used for the default keys). Controls: Input device on the left, the controller or keyboard-and-mouse group on the
+right (still swapped by the choice). Saves: heading, summary + four buttons, striped table with gold headings. Credits
+in two columns with website links. **GroundBar** at the bottom on `art/ground.png` (the rusty wall): Save settings,
+Quit, status line, "Close launcher when the game starts", Defaults; the last save on the line above. Installer: the
+same header (slogan at its right) and its Back / Open log / INSTALL on the ground. On/off settings are slide switches.
+Update details moved to Game files > Updates (`update_row`); the header shows "UPDATE AVAILABLE: x" (opens that tab).
+`tools/make_launcher_art.py` makes the three pictures from `tools/art/wanted_recomp.png` (the user's artwork); the
+build scripts and spec bundle `art/` (banner.png removed). New strings with 007's translations appended to
+launcher_text.py. Window back to 980x720. Not run yet (no Tk in the cloud): compile + undefined-name check + mock-up.
+The section below (the 16:02 banner) is superseded.
+
 ### Launcher redesign from the user's artwork (6 Dec 16:02)
 
 User's picture "WANTED Weapons of Fate RECOMP" (masked assassin with crossed pistols, gold logo with RECOMP). New
