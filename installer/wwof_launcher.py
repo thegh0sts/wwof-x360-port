@@ -63,10 +63,12 @@ CREDITS = [
 LANGUAGES = {name: lang[2] for name, lang in editions.LANGUAGES.items()}  # game language -> XLanguage id
 
 RESOLUTIONS = ["Original (720p)", "1080p", "1440p", "4K"]
-# Fullscreen mode (user, 7 Dec; the SDK's fullscreen_exclusive): Borderless covers the screen with a window at the
-# desktop's own display mode (fast Alt+Tab, overlays work, the output resolution is scaled to the screen); Exclusive
-# switches the display itself to the output resolution (at the screen's best refresh rate for it).
-FULLSCREEN_MODES = ["Borderless", "Exclusive"]
+# Display mode, one selector (user, 7 Dec 18:01; a Fullscreen switch and a Borderless / Exclusive choice before):
+# Fullscreen switches the display itself to the output resolution (the SDK's fullscreen_exclusive, at the screen's
+# best refresh rate for it); Borderless covers the screen with a window at the desktop's own display mode (fast
+# Alt+Tab, overlays work, the output resolution scaled to the screen; what "Fullscreen" was until 7 Dec); Windowed is
+# a window sized to the output resolution (shrunk to fit the screen).
+DISPLAY_MODES = ["Fullscreen", "Borderless", "Windowed"]
 
 
 def monitor_count():
@@ -191,8 +193,7 @@ def render_thread_count(value):
         return auto_render_threads()
     return 1 if value == RENDER_THREADS[1] else int(value)
 DEFAULTS = {
-    "fullscreen": True,
-    "fullscreen_mode": "Borderless",
+    "display_mode": "Borderless",
     "monitor": "0",   # the SDK's monitor, as text (a choice's value): "0" the main screen, "2" the second...
     "gpu": "Auto",    # a card's name from vulkan_gpus(), or Auto
     "resolution": "1080p",
@@ -283,14 +284,18 @@ def load_settings():
         s.update(saved)
         if "input_device" not in saved:  # a settings file from before 6 Dec: carry its button prompts over
             s["input_device"] = OLD_BUTTON_PROMPTS.get(saved.get("button_prompts"), "Auto")
+        if "display_mode" not in saved:  # before 7 Dec 18:01: a Fullscreen switch (+ Fullscreen mode for a while)
+            s["display_mode"] = ("Windowed" if saved.get("fullscreen") is False else
+                                 "Fullscreen" if saved.get("fullscreen_mode") == "Exclusive" else "Borderless")
     except (OSError, ValueError, AttributeError):
         pass
-    s.pop("button_prompts", None)
+    for old in ("button_prompts", "fullscreen", "fullscreen_mode"):
+        s.pop(old, None)
     for key, values in (("resolution", RESOLUTIONS), ("render_scale", SCALES), ("aa", AA), ("upscaling", UPSCALING),
                         ("texture_filtering", TEXTURE_FILTERING), ("fps", FPS), ("fps_counter", FPS_COUNTER),
                         ("render_threads", RENDER_THREADS),
                         ("audio_buffer", AUDIO_BUFFER), ("input_device", INPUT_DEVICES),
-                        ("fullscreen_mode", FULLSCREEN_MODES)):
+                        ("display_mode", DISPLAY_MODES)):
         if s.get(key) not in values:
             s[key] = DEFAULTS[key]
     if not isinstance(s.get("gpu"), str):
@@ -626,14 +631,15 @@ def game_cvars(s, screen=None) -> dict:
     c = {}
     # Always explicit: the runtime's own default is fullscreen. --resolution (a preset) also sizes the window, so
     # it's used full screen only; windowed, the game's output size and the window size are set separately.
-    c["fullscreen"] = bool(s["fullscreen"])
-    c["resolution"] = RES_FLAG[s["resolution"]] if s["fullscreen"] and s["resolution"] in RES_FLAG else ""
-    if not s["fullscreen"] and s["resolution"] in RES_FLAG:
+    full = s.get("display_mode") != "Windowed"
+    c["fullscreen"] = full
+    c["resolution"] = RES_FLAG[s["resolution"]] if full and s["resolution"] in RES_FLAG else ""
+    if not full and s["resolution"] in RES_FLAG:
         c["video_mode_width"], c["video_mode_height"] = RES_SIZE[s["resolution"]]
     else:
         c["video_mode_width"], c["video_mode_height"] = 1280, 720  # the runtime's defaults
-    c["window_width"], c["window_height"] = (0, 0) if s["fullscreen"] else window_size(s, screen)
-    c["fullscreen_exclusive"] = bool(s["fullscreen"]) and s.get("fullscreen_mode") == "Exclusive"
+    c["window_width"], c["window_height"] = (0, 0) if full else window_size(s, screen)
+    c["fullscreen_exclusive"] = s.get("display_mode") == "Fullscreen"
     c["monitor"] = int(s.get("monitor", 0))
     c["vulkan_device"] = gpu_index(s.get("gpu"))
     # Frame rate (src/frame_rate.cpp) and the runtime's V-sync (the presenter waiting for the screen's refresh).
@@ -767,10 +773,9 @@ def exe_mismatch(info):
 _DISPLAY_CVARS = ("fullscreen", "resolution", "video_mode_width", "video_mode_height", "window_width", "window_height",
                   "fullscreen_exclusive")
 LAUNCHER_CVARS = {
-    "fullscreen_mode": ("fullscreen_exclusive",),
     "monitor": ("monitor",),
     "gpu": ("vulkan_device",),
-    "fullscreen": _DISPLAY_CVARS,
+    "display_mode": _DISPLAY_CVARS,
     "resolution": _DISPLAY_CVARS,
     "fps": ("frame_rate", "vsync_interval"),
     "vsync": ("vsync",),
@@ -1203,13 +1208,12 @@ class SettingsView(tk.Frame):
         box = self._page("Display")
         right = box.right
         self._subheading(box, 0, "Window")
-        self._toggle(box, 1, "fullscreen", "Fullscreen")
-        # Fullscreen mode and the screen (user, 7 Dec; the SDK's fullscreen_exclusive and monitor).
-        self._choice(box, 2, "fullscreen_mode", "Fullscreen mode", FULLSCREEN_MODES)
-        note(box, 3, "Borderless covers the screen with a window and keeps your desktop's resolution: quick to Alt+Tab "
-                     "out of. Exclusive switches your screen to the output resolution: the screen may go black for a "
-                     "moment at the start and on Alt+Tab.")
-        row = 4
+        # One selector for the display mode (user, 7 Dec 18:01), and the screen (the SDK's monitor).
+        self._choice(box, 1, "display_mode", "Display mode", DISPLAY_MODES)
+        note(box, 2, "Fullscreen switches your screen to the output resolution: the screen may go black for a moment "
+                     "at the start and on Alt+Tab. Borderless covers the screen and keeps your desktop's resolution: "
+                     "quick to Alt+Tab out of. Windowed plays in a window the size of the output resolution.")
+        row = 3
         screens = monitor_count()
         saved_screen = int(self.s.get("monitor", "0"))
         if screens > 1 or saved_screen > 1:

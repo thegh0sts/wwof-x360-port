@@ -33,8 +33,10 @@ black, look at what its background samples (draw trace while paused).
 
 ### Launcher: fullscreen mode, screen, graphics card (7 Dec 17:56)
 
-Display > Window: **Fullscreen mode** Borderless / Exclusive (SDK `fullscreen_exclusive`, only with Fullscreen on:
-SDL switches the display to the closest mode to the `resolution` preset, i.e. the output resolution), **Screen**
+Display > Window: **Display mode** Fullscreen / Borderless / Windowed (one selector since 18:01, user; was a
+Fullscreen switch + Borderless / Exclusive): Fullscreen = SDK `fullscreen_exclusive` (SDL switches the display to the
+closest mode to the `resolution` preset, i.e. the output resolution), Borderless = the old fullscreen (default),
+Windowed = fullscreen off. Old settings carry over (fullscreen false -> Windowed, Exclusive -> Fullscreen). **Screen**
 (SDK `monitor`; values "0" main, "2", "3"... as text; shown when Windows reports more than one screen,
 GetSystemMetrics(SM_CMONITORS)). Graphics > Performance: **Graphics card** (SDK `vulkan_device`), saved by name and
 turned into Vulkan's index at Play (`vulkan_gpus()`: ctypes vkCreateInstance / vkEnumeratePhysicalDevices /
