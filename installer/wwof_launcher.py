@@ -1261,10 +1261,10 @@ class SettingsView(tk.Frame):
                           "a third thread, for fewer hitches when areas load. 4 also copies the game's changing data "
                           "on a fourth. Auto picks {n} on this PC. Go back to 1 if the picture flickers or objects go "
                           "missing.", n=auto_render_threads()))
-        # The graphics card (user, 7 Dec; the SDK's vulkan_device), saved by name. Shown when Vulkan lists more than
-        # one, or a card was picked before.
+        # The graphics card (user, 7 Dec; the SDK's vulkan_device), saved by name. Shown whenever Vulkan lists a card
+        # (user 18:14: hidden with one card, it looked missing), or a card was picked before.
         gpus = vulkan_gpus()
-        if len(gpus) > 1 or self.s.get("gpu", "Auto") != "Auto":
+        if gpus or self.s.get("gpu", "Auto") != "Auto":
             values = ["Auto"] + [g for g in gpus if g]
             if self.s.get("gpu") not in values:
                 values.append(self.s["gpu"])  # a card that isn't there now: kept, and Auto is used
