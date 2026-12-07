@@ -1126,9 +1126,13 @@ class SettingsView(tk.Frame):
                          cursor="hand2")
         head.put(play, 36, self.head_top + 18)
         head.update_idletasks()
-        self.version_item = head.text_right(36, self.head_top + 26 + play.winfo_reqheight(),
-                                            text=tr("Launcher {version}", version=VERSION).upper(),
+        version_y = self.head_top + 26 + play.winfo_reqheight()
+        self.version_item = head.text_right(36, version_y, text=tr("Launcher {version}", version=VERSION).upper(),
                                             font=("Segoe UI", 8), fill=DIM)
+        # The newest save under the version, its date on a line of its own (user, 7 Dec 18:22; a line above the
+        # bottom bar until then, which the settings now have).
+        self.save_item = head.text_right(36, version_y + 20, text="", font=("Segoe UI", 9, "bold"), fill=FG)
+        self.save_date_item = head.text_right(36, version_y + 37, text="", font=("Segoe UI", 8), fill=DIM)
         self.needs_rebuild = version_key(built_version(info)) < version_key(GAME_VERSION)
         if self.needs_rebuild:
             self._banner(tr("Your game was built with {built}; this launcher is {version}. Reinstall to rebuild the "
@@ -1404,13 +1408,10 @@ class SettingsView(tk.Frame):
             used = save_button.winfo_reqwidth() + 4 + quit_button.winfo_reqwidth() + 14 + foot.row_width("right", 0)
             foot.itemconfigure(status_item, width=max(160, e.width - 2 * foot.PAD - used - 16))
         foot.bind("<Configure>", fit_status, add="+")
-        # The newest save, above the ground; the AI translation note at the right of the same line.
-        self.last_save = tk.StringVar(value="")
-        line = tk.Frame(self, bg=BG)
-        line.pack(side="bottom", fill="x", padx=(40, 36), pady=(0, 6))
-        tk.Label(line, textvariable=self.last_save, font=("Segoe UI", 9, "bold"), fg=FG, bg=BG,
-                 justify="left").pack(side="left")
+        # The AI translation note above the ground, in a translated launcher only (the newest save is in the header).
         if launcher_text.language() != "en":
+            line = tk.Frame(self, bg=BG)
+            line.pack(side="bottom", fill="x", padx=(40, 36), pady=(0, 4))
             tk.Label(line, text=tr("Translated by AI, not yet checked by native speakers."), font=("Segoe UI", 8),
                      fg=DIM, bg=BG).pack(side="right")
         self.refresh_last_save()
@@ -1418,7 +1419,7 @@ class SettingsView(tk.Frame):
         top = self.winfo_toplevel()
         top.bind("<FocusIn>", lambda e: (self.refresh_last_save(), self.refresh_overrides()) if e.widget is top
                  else None, add="+")
-        body.pack(fill="both", expand=True, padx=(40, 36), pady=(10, 4))
+        body.pack(fill="both", expand=True, padx=(40, 36), pady=(10, 8))
         # A launcher setting clicked is written at the next Play, even if set back to the same value (TOUCHED). Added
         # after the window is built, so only the player's own changes (and what they cause) count.
         for key, var in self.vars.items():
@@ -2102,13 +2103,13 @@ class SettingsView(tk.Frame):
         return self._date(t) + time.strftime("  %H:%M", t)
 
     def refresh_last_save(self, saves=None):
-        """The footer's line: the newest save and when it was made."""
+        """The header's lines under the version: the newest save, and when it was made."""
         if saves is None:
             saves = list_saves(user_data_dir(self.info))
-        if not saves:
-            self.last_save.set("")
-            return
-        self.last_save.set(tr("Last save: {mission}", mission=f"{saves[0]['name']} · {self._saved_at(saves[0])}"))
+        name, when = (tr("Last save: {mission}", mission=saves[0]["name"]), self._saved_at(saves[0])) if saves \
+            else ("", "")
+        self.head.itemconfigure(self.save_item, text=name)
+        self.head.itemconfigure(self.save_date_item, text=when)
 
     @staticmethod
     def _date(t):
