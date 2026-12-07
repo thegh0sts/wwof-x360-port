@@ -31,6 +31,12 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Release 0.1.2 (7 Dec 18:24, user): launcher only
+
+VERSION 0.1.2; GAME_VERSION and CMake WWOF_RELEASE stay 0.1.1 (no game, SDK or renderer change since v0.1.1 at
+528b91a, so installs don't rebuild). Notes in docs/releases/0.1.2.md (the workflow's name for them; 0.1.1's were
+v0.1.1.md). Tag v0.1.2 pushed from the cloud: the workflow makes the draft; the user publishes it.
+
 ### Launcher: fullscreen mode, screen, graphics card (7 Dec 17:56)
 
 Display > Window: **Display mode** Fullscreen / Borderless / Windowed (one selector since 18:01, user; was a
