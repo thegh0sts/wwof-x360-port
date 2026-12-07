@@ -1508,8 +1508,8 @@ class SettingsView(tk.Frame):
         # keyboard.
         hint_bar = tk.Frame(page, bg=PANEL, padx=22)
         if hints:
-            hint_bar.pack(side="bottom", fill="x", pady=(0, 12))
-        tk.Frame(hint_bar, bg=EDGE, height=1).pack(fill="x", pady=(0, 8))
+            hint_bar.pack(side="bottom", fill="x", pady=(0, 2))  # 12 until 7 Dec (user: less under it)
+        tk.Frame(hint_bar, bg=EDGE, height=1).pack(fill="x", pady=(0, 6))
         hint_name = tk.Label(hint_bar, text="", font=("Segoe UI", 8, "bold"), fg=ACCENT, bg=PANEL, anchor="nw")
         hint_name.pack(side="left", anchor="n", padx=(0, 10))
         hint_text = tk.Label(hint_bar, text=tr("Point to a setting to see what it does."), font=("Segoe UI", 9),
@@ -1522,7 +1522,7 @@ class SettingsView(tk.Frame):
             hint_text.configure(text=text)
         canvas = tk.Canvas(page, bg=PANEL, highlightthickness=0, bd=0)
         bar = SlimScrollbar(page, canvas.yview, PANEL)
-        inner = tk.Frame(canvas, bg=PANEL, padx=22, pady=18)
+        inner = tk.Frame(canvas, bg=PANEL, padx=22, pady=14)
         window = canvas.create_window((0, 0), window=inner, anchor="nw")
         canvas.configure(yscrollcommand=bar.set)
         canvas.pack(side="left", fill="both", expand=True)
