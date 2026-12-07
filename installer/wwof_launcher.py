@@ -1085,11 +1085,12 @@ class SettingsView(tk.Frame):
         setting_name(box, 1, "Install location")
         tk.Label(box, text=str(info['game']) + install_summary(self.s, info), font=("Segoe UI", 9), fg=DIM, bg=PANEL,
                  wraplength=230, justify="left", anchor="w").grid(row=1, column=1, sticky="ew", pady=4)
-        self._button_stack(box, 2, [(tr("Reinstall from a disc image..."), on_reinstall),
-                                    (tr("Use a different install..."), on_locate)])
-        note(box, 3, "Reinstall builds the game again from your disc image or extracted folder, after a problem or "
-                     "for another disc. A different install uses a game already installed somewhere else, such as "
-                     "after moving it. Your saves and settings stay either way.")
+        # Short names, as 007's (user, 7 Dec: "Reinstall from a disc image..." and "Use a different install..." were
+        # too long for the column).
+        self._button_stack(box, 2, [(tr("Install again..."), on_reinstall), (tr("Locate install..."), on_locate)])
+        note(box, 3, "Install again builds the game again from your disc image or extracted folder, after a problem "
+                     "or for another disc. Locate install uses a game already installed somewhere else, such as after "
+                     "moving it. Your saves and settings stay either way.")
         self._subheading(box, 4, "Help")
         self._button_stack(box, 5, [(tr("Open logs"), self.open_logs), (tr("Save crash report"), self.crash_report)])
         note(box, 6, "If the game crashes or misbehaves: the logs show what happened, and a crash report gathers them "

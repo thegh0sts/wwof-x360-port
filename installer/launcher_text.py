@@ -2842,4 +2842,6 @@ TEXT.update({
     'Version {version} is out: "Download and update" on the Game files tab.': ('Version {version} ist da: „Herunterladen und aktualisieren“ im Tab Spieldateien.', "La version {version} est sortie : « Télécharger et mettre à jour » dans l'onglet Fichiers du jeu.", 'Ya está la versión {version}: «Descargar y actualizar» en la pestaña Archivos del juego.', 'È uscita la versione {version}: «Scarica e aggiorna» nella scheda File di gioco.'),
     'Window': ('Fenster', 'Fenêtre', 'Ventana', 'Finestra'),
     '{version} available (you have {current})': ('{version} verfügbar (du hast {current})', '{version} disponible (vous avez la {current})', '{version} disponible (tienes la {current})', '{version} disponibile (hai la {current})'),
+    'Install again...': ('Neu installieren...', 'Réinstaller...', 'Volver a instalar...', 'Reinstalla...'),
+    'Locate install...': ('Installation suchen...', "Localiser l'installation...", 'Buscar instalación...', 'Trova installazione...'),
 })
