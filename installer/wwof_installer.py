@@ -1716,8 +1716,11 @@ class InstallView(tk.Frame):
 
         # The buttons stand on the rusty wall (user, 6 Dec, 007's layout). Back on the left; Open log and Install on
         # the right, Install last (user, 4 Dec).
-        btns = self.btns = GroundBar(self, height=84, rows=(42,))
-        btns.pack(side="bottom", fill="x")
+        btns = self.btns = GroundBar(self, height=96, rows=(44,))
+        # Packed ahead of the steps: when the install log makes them taller than the window, the steps give way, not
+        # the ground (user, 7 Dec: the buttons sat on the window's bottom edge; 007's fix of 6 Dec). A little more
+        # ground under the buttons too.
+        btns.pack(side="bottom", fill="x", before=self.panel)
         on = btns.bg_at(0)
         self.go_btn = tk.Button(btns, text=tr("Install").upper(), command=self.start, font=(HEAD_FONT, 14),
                                 bg=ACCENT, fg=ON_ACCENT, activebackground=ACCENT_HOVER, activeforeground=ON_ACCENT,
@@ -1797,7 +1800,7 @@ class InstallView(tk.Frame):
                                 bg=PANEL, cursor="hand2", anchor="w")
         self.det_btn.pack(fill="x", pady=(8, 0))
         self.det_btn.bind("<Button-1>", lambda _: self.toggle_details())
-        self.details = tk.Text(body, height=16, bg="#0a0805", fg=DIM, font=("Consolas", 9), bd=0,
+        self.details = tk.Text(body, height=12, bg="#0a0805", fg=DIM, font=("Consolas", 9), bd=0,
                                wrap="none", state="disabled")
 
     def open_section(self, section):
