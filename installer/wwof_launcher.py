@@ -63,6 +63,74 @@ CREDITS = [
 LANGUAGES = {name: lang[2] for name, lang in editions.LANGUAGES.items()}  # game language -> XLanguage id
 
 RESOLUTIONS = ["Original (720p)", "1080p", "1440p", "4K"]
+# Fullscreen mode (user, 7 Dec; the SDK's fullscreen_exclusive): Borderless covers the screen with a window at the
+# desktop's own display mode (fast Alt+Tab, overlays work, the output resolution is scaled to the screen); Exclusive
+# switches the display itself to the output resolution (at the screen's best refresh rate for it).
+FULLSCREEN_MODES = ["Borderless", "Exclusive"]
+
+
+def monitor_count():
+    """How many screens Windows has (SM_CMONITORS); 1 elsewhere or if it can't tell."""
+    try:
+        import ctypes
+        return max(1, int(ctypes.windll.user32.GetSystemMetrics(80)))
+    except (AttributeError, OSError, ValueError):
+        return 1
+
+
+_GPUS = None
+
+
+def vulkan_gpus():
+    """The graphics cards' names in Vulkan's order: the SDK's vulkan_device index is a position in this list. Asked
+    of the Vulkan loader (vulkan-1.dll / libvulkan.so.1) through ctypes, once; [] if there's no Vulkan."""
+    global _GPUS
+    if _GPUS is not None:
+        return _GPUS
+    _GPUS = []
+    try:
+        import ctypes
+
+        class InstanceInfo(ctypes.Structure):  # VkInstanceCreateInfo
+            _fields_ = [("sType", ctypes.c_int), ("pNext", ctypes.c_void_p), ("flags", ctypes.c_uint32),
+                        ("pApplicationInfo", ctypes.c_void_p), ("enabledLayerCount", ctypes.c_uint32),
+                        ("ppEnabledLayerNames", ctypes.c_void_p), ("enabledExtensionCount", ctypes.c_uint32),
+                        ("ppEnabledExtensionNames", ctypes.c_void_p)]
+        vk = ctypes.WinDLL("vulkan-1.dll") if IS_WINDOWS else ctypes.CDLL("libvulkan.so.1")
+        vk.vkCreateInstance.restype = ctypes.c_int
+        vk.vkCreateInstance.argtypes = [ctypes.POINTER(InstanceInfo), ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        vk.vkEnumeratePhysicalDevices.restype = ctypes.c_int
+        vk.vkEnumeratePhysicalDevices.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32), ctypes.c_void_p]
+        vk.vkGetPhysicalDeviceProperties.restype = None
+        vk.vkGetPhysicalDeviceProperties.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        vk.vkDestroyInstance.restype = None
+        vk.vkDestroyInstance.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        info = InstanceInfo(sType=1)  # VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, no application info or extensions
+        instance = ctypes.c_void_p()
+        if vk.vkCreateInstance(ctypes.byref(info), None, ctypes.byref(instance)) != 0:
+            return _GPUS
+        try:
+            count = ctypes.c_uint32(0)
+            vk.vkEnumeratePhysicalDevices(instance, ctypes.byref(count), None)
+            devices = (ctypes.c_void_p * count.value)()
+            vk.vkEnumeratePhysicalDevices(instance, ctypes.byref(count), devices)
+            for i in range(count.value):
+                props = ctypes.create_string_buffer(4096)  # VkPhysicalDeviceProperties is 824 bytes
+                vk.vkGetPhysicalDeviceProperties(devices[i], props)
+                # deviceName: char[256] after apiVersion, driverVersion, vendorID, deviceID, deviceType.
+                _GPUS.append(props.raw[20:276].split(b"\0", 1)[0].decode("utf-8", "replace").strip())
+        finally:
+            vk.vkDestroyInstance(instance, None)
+    except (OSError, AttributeError, ValueError, TypeError):
+        pass
+    return _GPUS
+
+
+def gpu_index(name):
+    """The vulkan_device for a card saved by name (names survive a card being added or removed; indices don't):
+    -1 (the SDK's pick: a dedicated card first) for Auto or a card that isn't there now."""
+    gpus = vulkan_gpus() if name and name != "Auto" else []
+    return gpus.index(name) if name in gpus else -1
 RES_FLAG = {"1080p": "1080p", "1440p": "1440p", "4K": "4k"}
 RES_SIZE = {"Original (720p)": (1280, 720), "1080p": (1920, 1080), "1440p": (2560, 1440), "4K": (3840, 2160)}
 # Render resolution: the size the native renderer draws at (BOTS_GFX_RENDER_SCALE); the game itself draws 1280x720
@@ -124,6 +192,9 @@ def render_thread_count(value):
     return 1 if value == RENDER_THREADS[1] else int(value)
 DEFAULTS = {
     "fullscreen": True,
+    "fullscreen_mode": "Borderless",
+    "monitor": "0",   # the SDK's monitor, as text (a choice's value): "0" the main screen, "2" the second...
+    "gpu": "Auto",    # a card's name from vulkan_gpus(), or Auto
     "resolution": "1080p",
     # The original picture by default: render scales, AA and forced anisotropy aren't tested in this game yet.
     "render_scale": SCALES[0],
@@ -218,14 +289,19 @@ def load_settings():
     for key, values in (("resolution", RESOLUTIONS), ("render_scale", SCALES), ("aa", AA), ("upscaling", UPSCALING),
                         ("texture_filtering", TEXTURE_FILTERING), ("fps", FPS), ("fps_counter", FPS_COUNTER),
                         ("render_threads", RENDER_THREADS),
-                        ("audio_buffer", AUDIO_BUFFER), ("input_device", INPUT_DEVICES)):
+                        ("audio_buffer", AUDIO_BUFFER), ("input_device", INPUT_DEVICES),
+                        ("fullscreen_mode", FULLSCREEN_MODES)):
         if s.get(key) not in values:
             s[key] = DEFAULTS[key]
-    for key, lo, hi in (("brightness", 50, 200), ("deadzone", 0, 40), ("mouse_sensitivity", 10, 300)):
+    if not isinstance(s.get("gpu"), str):
+        s["gpu"] = "Auto"
+    for key, lo, hi in (("brightness", 50, 200), ("deadzone", 0, 40), ("mouse_sensitivity", 10, 300),
+                        ("monitor", 0, 16)):
         try:
             s[key] = min(hi, max(lo, int(s[key])))
         except (TypeError, ValueError):
             s[key] = DEFAULTS[key]
+    s["monitor"] = str(s["monitor"])  # a choice: compared as text
     return s
 
 
@@ -557,6 +633,9 @@ def game_cvars(s, screen=None) -> dict:
     else:
         c["video_mode_width"], c["video_mode_height"] = 1280, 720  # the runtime's defaults
     c["window_width"], c["window_height"] = (0, 0) if s["fullscreen"] else window_size(s, screen)
+    c["fullscreen_exclusive"] = bool(s["fullscreen"]) and s.get("fullscreen_mode") == "Exclusive"
+    c["monitor"] = int(s.get("monitor", 0))
+    c["vulkan_device"] = gpu_index(s.get("gpu"))
     # Frame rate (src/frame_rate.cpp) and the runtime's V-sync (the presenter waiting for the screen's refresh).
     c["frame_rate"] = FPS_RATE.get(s.get("fps"), 60)
     c["vsync_interval"] = -1  # by hand only: an older launcher's value would otherwise outrank frame_rate
@@ -685,8 +764,12 @@ def exe_mismatch(info):
 # (TOUCHED) has its runtime settings written at Play, even if it was set back to the same value (clicking a setting is
 # the way to make the game use it again after the debug menu changed it), and a runtime setting kept from the toml is
 # shown under the launcher setting it belongs to. (From Bourne 0.3.10.)
-_DISPLAY_CVARS = ("fullscreen", "resolution", "video_mode_width", "video_mode_height", "window_width", "window_height")
+_DISPLAY_CVARS = ("fullscreen", "resolution", "video_mode_width", "video_mode_height", "window_width", "window_height",
+                  "fullscreen_exclusive")
 LAUNCHER_CVARS = {
+    "fullscreen_mode": ("fullscreen_exclusive",),
+    "monitor": ("monitor",),
+    "gpu": ("vulkan_device",),
     "fullscreen": _DISPLAY_CVARS,
     "resolution": _DISPLAY_CVARS,
     "fps": ("frame_rate", "vsync_interval"),
@@ -1121,20 +1204,37 @@ class SettingsView(tk.Frame):
         right = box.right
         self._subheading(box, 0, "Window")
         self._toggle(box, 1, "fullscreen", "Fullscreen")
-        self._choice(box, 2, "resolution", "Output resolution", RESOLUTIONS, ["720p", "1080p", "1440p", "4K"])
-        self._toggle(box, 3, "vsync", "V-sync")
-        note(box, 4, "Off can smooth heavy scenes, with some tearing.")
-        self._subheading(box, 5, "Picture")
-        self._choice(box, 6, "render_scale", "Render resolution (sharper, slower)", SCALES,
+        # Fullscreen mode and the screen (user, 7 Dec; the SDK's fullscreen_exclusive and monitor).
+        self._choice(box, 2, "fullscreen_mode", "Fullscreen mode", FULLSCREEN_MODES)
+        note(box, 3, "Borderless covers the screen with a window and keeps your desktop's resolution: quick to Alt+Tab "
+                     "out of. Exclusive switches your screen to the output resolution: the screen may go black for a "
+                     "moment at the start and on Alt+Tab.")
+        row = 4
+        screens = monitor_count()
+        saved_screen = int(self.s.get("monitor", "0"))
+        if screens > 1 or saved_screen > 1:
+            values = ["0"] + [str(n) for n in range(2, max(screens, saved_screen) + 1)]
+            labels = [tr("Main")] + [tr("Screen {n}", n=n) for n in values[1:]]
+            self._choice(box, row, "monitor", "Screen", values, labels)
+            note(box, row + 1, "The screen the game opens on, in Windows' order (Settings > System > Display "
+                               "numbers them).")
+            row += 2
+        self._choice(box, row, "resolution", "Output resolution", RESOLUTIONS, ["720p", "1080p", "1440p", "4K"])
+        self._toggle(box, row + 1, "vsync", "V-sync")
+        note(box, row + 2, "Off can smooth heavy scenes, with some tearing.")
+        row += 3
+        self._subheading(box, row, "Picture")
+        self._choice(box, row + 1, "render_scale", "Render resolution (sharper, slower)", SCALES,
                      ["720p", "1080p", "1440p", "2160p"])
-        note(box, 7, "The game draws at 720p; the render resolution is what the native renderer draws it at. "
-                     "Output resolution is the size of the picture on your screen. Higher render resolutions are new "
-                     "in this game: report anything that looks wrong at them.")
-        self._choice(box, 8, "aa", "Anti-aliasing", AA, ["Off", "SMAA", "FXAA"])
+        note(box, row + 2, "The game draws at 720p; the render resolution is what the native renderer draws it at. "
+                           "Output resolution is the size of the picture on your screen. Higher render resolutions "
+                           "are new in this game: report anything that looks wrong at them.")
+        self._choice(box, row + 3, "aa", "Anti-aliasing", AA, ["Off", "SMAA", "FXAA"])
         if IS_WINDOWS:  # the Linux SDK is built without FidelityFX (tools/build_sdk.sh)
-            self._choice(box, 9, "upscaling", "Upscaling", UPSCALING, ["Bilinear", "FSR 1", "CAS"])
-            note(box, 10, "How the picture is scaled to your screen. FSR 1 upscales with sharper edges than bilinear: "
-                          "best with a render resolution below the output (e.g. 1440p on a 4K screen).")
+            self._choice(box, row + 4, "upscaling", "Upscaling", UPSCALING, ["Bilinear", "FSR 1", "CAS"])
+            note(box, row + 5, "How the picture is scaled to your screen. FSR 1 upscales with sharper edges than "
+                               "bilinear: best with a render resolution below the output (e.g. 1440p on a 4K "
+                               "screen).")
         self._subheading(right, 0, "Frame rate")
         self._choice(right, 1, "fps", "Frame rate", FPS, ["30", "60", "90", "120", "∞"])  # ∞: uncapped (user, 4 Dec)
         note(right, 2, "60 is the original. 90, 120 and ∞ (uncapped) are new: report anything that runs too fast "
@@ -1157,6 +1257,17 @@ class SettingsView(tk.Frame):
                           "a third thread, for fewer hitches when areas load. 4 also copies the game's changing data "
                           "on a fourth. Auto picks {n} on this PC. Go back to 1 if the picture flickers or objects go "
                           "missing.", n=auto_render_threads()))
+        # The graphics card (user, 7 Dec; the SDK's vulkan_device), saved by name. Shown when Vulkan lists more than
+        # one, or a card was picked before.
+        gpus = vulkan_gpus()
+        if len(gpus) > 1 or self.s.get("gpu", "Auto") != "Auto":
+            values = ["Auto"] + [g for g in gpus if g]
+            if self.s.get("gpu") not in values:
+                values.append(self.s["gpu"])  # a card that isn't there now: kept, and Auto is used
+            short = [tr("Auto")] + [g if len(g) <= 30 else g[:29] + "\u2026" for g in values[1:]]
+            self._choice(right, 3, "gpu", "Graphics card", values, short)
+            note(right, 4, "Auto uses a dedicated graphics card before a built-in one. Pick one if the game starts on "
+                           "the wrong card (laptops with two).")
 
         box = self._page("Audio")
         # No game language setting: the disc decides it, or on the English/French disc the choice made in the

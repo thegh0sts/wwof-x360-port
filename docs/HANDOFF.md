@@ -31,6 +31,17 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Launcher: fullscreen mode, screen, graphics card (7 Dec 17:56)
+
+Display > Window: **Fullscreen mode** Borderless / Exclusive (SDK `fullscreen_exclusive`, only with Fullscreen on:
+SDL switches the display to the closest mode to the `resolution` preset, i.e. the output resolution), **Screen**
+(SDK `monitor`; values "0" main, "2", "3"... as text; shown when Windows reports more than one screen,
+GetSystemMetrics(SM_CMONITORS)). Graphics > Performance: **Graphics card** (SDK `vulkan_device`), saved by name and
+turned into Vulkan's index at Play (`vulkan_gpus()`: ctypes vkCreateInstance / vkEnumeratePhysicalDevices /
+vkGetPhysicalDeviceProperties, deviceName at byte 20; -1 = the SDK's pick, dedicated first, also when the saved card is
+gone); shown when Vulkan lists more than one card. Mapping tested offline; the Vulkan listing is untested (no Vulkan in
+the cloud).
+
 ### Launcher: option selectors and sliders from 007 (7 Dec 17:47, user: "turn all TBGs into horizontal option selectors ... pretty much copy qos")
 
 007's 20b9022 copied: `_buttons` (every toggle button group: the settings' choices and the header's launcher language)
