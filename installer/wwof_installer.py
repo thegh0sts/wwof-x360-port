@@ -1350,6 +1350,8 @@ GROUND_TOP, GROUND_BOTTOM = "#342618", "#140e08"  # art/ground.png's gradient, f
 ON_GROUND = "#f2e7d0"     # text and outlines on the ground
 ON_GROUND_DIM = "#c9b89a" # quieter text on the ground
 GROUND_OFF = "#4a3a28"    # a button on the ground that can't be pressed yet
+KNOB = "#f2e7d0"          # a slider's knob outline (007's sliders, 7 Dec)
+TROUGH = "#3d2f1e"        # a slider's trough
 
 
 def language_word(name):

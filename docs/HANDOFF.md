@@ -31,6 +31,15 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Launcher: option selectors and sliders from 007 (7 Dec 17:47, user: "turn all TBGs into horizontal option selectors ... pretty much copy qos")
+
+007's 20b9022 copied: `_buttons` (every toggle button group: the settings' choices and the header's launcher language)
+is now a horizontal option selector (value between two arrows, a mark per option under it, the current one long;
+arrows stop at the ends; click on the value / Space / wheel steps on, Left/Right with focus). `_slider` draws
+`_slide_bar` (thin trough TROUGH #3d2f1e, gold up to a round gold knob outlined KNOB, the value with % on the right)
+instead of tk.Scale. Input device shows the full names now. Not taken from that commit (007-specific): Locate install
+setting the game language from the disc, the installer's language picker in step 1, the disc-switch rebuild.
+
 ### Launcher layout copied from 007's 0.3.0 (6 Dec 20:22, user: "copy the layout of qos")
 
 Ported by hand from 007's commits a079145 + 6b161f5 (its poster layout; the 3-way merge pulled in 007-only features
