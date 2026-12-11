@@ -22,7 +22,7 @@ check, BOTS_GFX_WATCH_CHECK; deleted after the fix, in git history at 3ff46b9). 
 and GAME_VERSION 0.1.1, so 0.1.0 installs rebuild; CMake WWOF_RELEASE 0.1.1). Next: user tags v0.1.1, the workflow
 makes the draft and uploads the wwof7 bundle to the `sdk` release, user tests the installer, then publishes.
 
-### Pause menu background black now and then (user 08:28, after 0041): suspected 0041 side effect, fix written
+### Pause menu background black now and then (user 08:28, after 0041): FIXED by 0309 (user 11 Dec 18:47: "fixed for now")
 
 Black background, menu options drawn. Theory: 0041's commit reports reached the renderer's exact-write callback (0304)
 as CPU writes; the game commits memory and then resolves into it, but runs ahead of the command processor, so the
@@ -30,6 +30,18 @@ commit can be processed after the resolve and the fresh resolve image is dropped
 Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native `0309-commit-not-exact-write.patch`
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
+
+### Field of view (11 Dec 18:45, user): `src/fov.cpp`, `--fov_scale` (default 1.0)
+
+The camera (Diesel; Lua methods set_fov / fov / aspect_ratio / width_multiplier / near_range / far_range bound at
+0x825F4300...) keeps its angle in radians at +372 (set_fov sub_825F8B20 stores deg * pi/180; default 45 deg), near
++380, far +384, aspect +388 (4/3 default), width multiplier +392. The only readers: sub_825B4A28 (projection: t =
+tan(fov/2), m00 = 1/(width_mult * t), m11 = aspect/t, so the angle is **horizontal**) and sub_825B4AD0 (frustum for
+culling), both called from the camera update at 0x825D7324 / 0x825D732C. Both hooked: the angle times fov_scale while
+they run, put back after (Lua's fov getter sees the game's value; aiming zoom and cutscenes keep their proportions),
+capped at 150 deg. Launcher: Display > Picture > "Field of view" Original / +10..+40% (setting "fov" = "1.0".."1.4").
+Not built yet (syntax-checked against the SDK headers in the cloud). Ultrawide not covered: the game renders a 16:9
+1280x720 target, so a 21:9 picture would also need the render target and aspect changed.
 
 ### Skip intro videos (11 Dec 17:21, user asked if possible): `src/skip_intro.cpp`, `--skip_intro` (default off)
 

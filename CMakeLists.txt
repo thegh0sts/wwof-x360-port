@@ -29,6 +29,7 @@ set(WWOF_SOURCES
     src/mouse_look.cpp
     src/menu_quit.cpp
     src/skip_intro.cpp
+    src/fov.cpp
 )
 
 if(WIN32)

@@ -69,6 +69,9 @@ RESOLUTIONS = ["Original (720p)", "1080p", "1440p", "4K"]
 # Alt+Tab, overlays work, the output resolution scaled to the screen; what "Fullscreen" was until 7 Dec); Windowed is
 # a window sized to the output resolution (shrunk to fit the screen).
 DISPLAY_MODES = ["Fullscreen", "Borderless", "Windowed"]
+# Field of view (src/fov.cpp --fov_scale, 11 Dec): every camera's angle times this, so aiming zoom and cutscenes keep
+# their changes in proportion.
+FOV_SCALES = ["1.0", "1.1", "1.2", "1.3", "1.4"]
 
 
 def monitor_count():
@@ -213,6 +216,7 @@ DEFAULTS = {
     "fps_counter": "Off",
     "hide_achievements": False,
     "skip_intro": False,  # src/skip_intro.cpp: the four logo videos at start-up (11 Dec)
+    "fov": "1.0",         # src/fov.cpp: field of view multiplier, a FOV_SCALES value
     "language": "English",
     "deadzone": 0,
     "vibration": True,
@@ -296,7 +300,7 @@ def load_settings():
                         ("texture_filtering", TEXTURE_FILTERING), ("fps", FPS), ("fps_counter", FPS_COUNTER),
                         ("render_threads", RENDER_THREADS),
                         ("audio_buffer", AUDIO_BUFFER), ("input_device", INPUT_DEVICES),
-                        ("display_mode", DISPLAY_MODES)):
+                        ("display_mode", DISPLAY_MODES), ("fov", FOV_SCALES)):
         if s.get(key) not in values:
             s[key] = DEFAULTS[key]
     if not isinstance(s.get("gpu"), str):
@@ -652,6 +656,7 @@ def game_cvars(s, screen=None) -> dict:
     c["show_fps_detail"] = counter.startswith("Detailed")
     c["achievement_popups"] = not s.get("hide_achievements")
     c["skip_intro"] = bool(s.get("skip_intro"))
+    c["fov_scale"] = float(s.get("fov", "1.0"))
     c["brightness"] = int(s.get("brightness", 100)) / 100  # the native renderer's last pass
     # FSR / CAS need FidelityFX, which only the Windows SDK has (tools/build_sdk.sh leaves it out on Linux).
     c["present_effect"] = UPSCALING_EFFECT.get(s.get("upscaling"), "bilinear") if IS_WINDOWS else "bilinear"
@@ -784,6 +789,7 @@ LAUNCHER_CVARS = {
     "fps_counter": ("show_fps", "show_fps_detail"),
     "hide_achievements": ("achievement_popups",),
     "skip_intro": ("skip_intro",),
+    "fov": ("fov_scale",),
     "brightness": ("brightness",),
     "upscaling": ("present_effect",),
     "language": ("user_language",),
@@ -1246,6 +1252,11 @@ class SettingsView(tk.Frame):
             note(box, row + 5, "How the picture is scaled to your screen. FSR 1 upscales with sharper edges than "
                                "bilinear: best with a render resolution below the output (e.g. 1440p on a 4K "
                                "screen).")
+        # Field of view (11 Dec; src/fov.cpp), after anti-aliasing and upscaling.
+        self._choice(box, row + 6, "fov", "Field of view", FOV_SCALES,
+                     [tr("Original"), "+10%", "+20%", "+30%", "+40%"])
+        note(box, row + 7, "Widens every camera's view: more of the scene on screen, things a little smaller. "
+                           "Aiming and cutscenes widen too, in proportion.")
         self._subheading(right, 0, "Frame rate")
         self._choice(right, 1, "fps", "Frame rate", FPS, ["30", "60", "90", "120", "∞"])  # ∞: uncapped (user, 4 Dec)
         note(right, 2, "60 is the original. 90, 120 and ∞ (uncapped) are new: report anything that runs too fast "
