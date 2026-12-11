@@ -31,6 +31,20 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Ultrawide, experimental (11 Dec 19:00-19:10, user): `src/ultrawide.cpp`, `--aspect_ratio` (0 = 16:9)
+
+Test 1 (user 19:06): `--video_mode_width=1680 --video_mode_height=720` windowed 1680x720 = everything stretched: the
+game ignores the video mode. Found: Application's start-up (around 0x822A8E08) makes a 32-byte render settings object
+(vtable 0x82021D00, at Application+724), refresh +12 = 60, resolution +24/+28 = 1280.0f / 720.0f (the image's only
+1280.0f / 720.0f constants, 0x820294A0 / 0x8202949C, stored at 0x822A8E80), hands it to the device (sub_82730BF0
+takes BackBufferWidth/Height = int(vtable[0] sub_822AFA50 ->res)) and copies it to Application+52/+56
+(Application:screen_resolution, sub_822AC570; the render setup's screen size, so the lighting min() too). In between it
+constructs the viewport (sub_822A20A0 at 0x822A8EA8 or sub_82295AD8 at 0x822A8ECC; 822A20A0 calls 82295AD8 first and
+only saves r28-r31). Hook sub_82295AD8 (first 2 calls only): r28 = Application, check [r28+724] vtable + 1280/720,
+set width = round(720 * aspect / 8) * 8. Next test: `--aspect_ratio=2.3333` with video mode + window 1680x720. Then
+(Bourne's list): EDRAM fit (G-buffer at 1680: 21 x 23 x 4 = 1932 of 2048 tiles with full-res lighting), camera aspect
+(+388) and Hor+ FOV, HUD / menus, videos 16:9, launcher ratio + outputs from Bourne.
+
 ### Full-resolution lighting (11 Dec 18:48, user): `--full_res_lighting` in `src/frame_rate.cpp` (default off)
 
 dieselx.cfg `max_lighting_resolution_width/height` (1120x640) are read through the same config integer getter

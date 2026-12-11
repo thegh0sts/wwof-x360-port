@@ -30,6 +30,7 @@ set(WWOF_SOURCES
     src/menu_quit.cpp
     src/skip_intro.cpp
     src/fov.cpp
+    src/ultrawide.cpp
 )
 
 if(WIN32)
