@@ -23,6 +23,11 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
+#include <utility>
+#include <vector>
+
+#include <rex/logging.h>
 
 #include <rex/cvar.h>
 #include <rex/hook.h>
@@ -62,6 +67,24 @@ void StoreBE(float* p, float v) {
   std::memcpy(p, &bits, 4);
 }
 
+// Diagnostic (ultrawide, 11 Dec): each distinct camera shape once (the first 24), to see which cameras the game
+// draws the world with and what aspect / width multiplier they carry.
+void LogCamera(uint32_t camera, float fov, float aspect) {
+  static std::mutex lock;
+  static std::vector<std::pair<uint32_t, uint32_t>> seen;
+  const float multiplier = LoadBE(rex::system::kernel_state()->memory()->TranslateVirtual<float*>(camera + 392));
+  uint32_t a_bits, m_bits;
+  std::memcpy(&a_bits, &aspect, 4);
+  std::memcpy(&m_bits, &multiplier, 4);
+  std::lock_guard<std::mutex> guard(lock);
+  if (seen.size() >= 24) return;
+  for (const auto& s : seen)
+    if (s.first == a_bits && s.second == m_bits) return;
+  seen.emplace_back(a_bits, m_bits);
+  REXLOG_INFO("fov: camera {:08X} fov {:.1f} deg, aspect {:.4f}, width multiplier {:.4f}{}", camera,
+              fov * 57.29578f, aspect, multiplier, (aspect > 1.2f && aspect < 2.0f) ? " (widened)" : "");
+}
+
 // Runs the original with the camera's angle widened (and, ultrawide, its aspect matched to the picture), then puts
 // both back.
 template <typename Original>
@@ -80,6 +103,7 @@ void Widened(PPCContext& ctx, uint8_t* base, Original original) {
     original(ctx, base);
     return;
   }
+  if (width) LogCamera(ctx.r3.u32, fov, aspect);
   double wanted = fov * scale;
   // Ultrawide: only cameras with a screen-like shape (the game's 16:9 or 4:3), not render-to-texture ones.
   const bool wide = width && aspect > 1.2f && aspect < 2.0f;
