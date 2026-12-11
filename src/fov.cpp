@@ -12,6 +12,12 @@
 // game's scripts reading fov back see their own value. Capped at 150 degrees.
 // Found 11 Dec 2026 (set_fov binding -> field +372 -> the only readers in the camera class).
 //
+// Aiming zoom (--aim_zoom, 12 Dec): the game zooms by narrowing the camera's angle below its normal 45 degrees (the
+// camera class's default and the gameplay camera's angle, log 11 Dec). The zoom is z = tan(45/2) / tan(angle/2); the
+// camera gets z^aim_zoom instead (1 the game's, 0 no zoom, 0.5 half as much in steps of magnification, 1.5 more),
+// smoothly through the game's own transition, then fov_scale and ultrawide on top as before. Angles at or above 45
+// are left alone. A cutscene camera narrower than 45 counts as zoomed too (only matters with aim_zoom != 1).
+//
 // Ultrawide (ultrawide.cpp): the cameras keep the game's own aspect ratio (+388, 16:9) on a wider picture, which
 // stretched the world (user 11 Dec 19:14). While the two run, the aspect becomes the picture's (width / 720) and the
 // horizontal angle grows to match (tan(angle/2) times the aspects' ratio), so the vertical view stays the game's and
@@ -37,6 +43,9 @@
 REXCVAR_DEFINE_DOUBLE(fov_scale, 1.0, "Video",
                       "Field of view multiplier: 1.0 is the game's own, 1.2 a fifth wider (every camera, in proportion)");
 
+REXCVAR_DEFINE_DOUBLE(aim_zoom, 1.0, "Video",
+                      "How much of the game's aiming zoom to keep: 1.0 the game's, 0.5 half, 0 none, 1.5 more");
+
 REX_EXTERN(__imp__sub_825B4A28);
 uint32_t WwofPictureWidth();  // ultrawide.cpp
 REX_EXTERN(__imp__sub_825B4AD0);
@@ -47,6 +56,7 @@ constexpr uint32_t kFovOffset = 372;
 constexpr uint32_t kAspectOffset = 388;
 constexpr uint32_t kMultiplierOffset = 392;
 constexpr float kMaxFov = 150.0f * 3.14159265f / 180.0f;
+constexpr float kNormalFov = 45.0f * 3.14159265f / 180.0f;  // the cameras' normal angle; narrower = zoomed in
 
 float* FovField(uint32_t camera) {
   return rex::system::kernel_state()->memory()->TranslateVirtual<float*>(camera + kFovOffset);
@@ -87,6 +97,18 @@ void LogCamera(uint32_t camera, float fov, float aspect) {
               (aspect * multiplier > 1.2f && aspect * multiplier < 2.0f) ? " (widened)" : "");
 }
 
+// Diagnostic (aim zoom, 12 Dec): the first 30 zoomed angles more than half a degree apart, game -> ours.
+void LogZoom(float game, float ours) {
+  static std::mutex lock;
+  static float last = -1.0f;
+  static int count = 0;
+  std::lock_guard<std::mutex> guard(lock);
+  if (count >= 30 || std::fabs(game - last) < 0.5f / 57.29578f) return;
+  last = game;
+  ++count;
+  REXLOG_INFO("fov: aiming zoom {:.1f} deg -> {:.1f} deg", game * 57.29578f, ours * 57.29578f);
+}
+
 // Runs the original with the camera's angle widened (and, ultrawide, its aspect matched to the picture), then puts
 // both back.
 template <typename Original>
@@ -94,7 +116,9 @@ void Widened(PPCContext& ctx, uint8_t* base, Original original) {
   double scale = REXCVAR_GET(fov_scale);
   if (!(scale > 0.25 && scale < 4.0)) scale = 1.0;
   const uint32_t width = WwofPictureWidth();
-  if ((scale == 1.0 && !width) || !ctx.r3.u32) {
+  double zoom = REXCVAR_GET(aim_zoom);
+  if (!(zoom >= 0.0 && zoom <= 3.0)) zoom = 1.0;
+  if ((scale == 1.0 && !width && zoom == 1.0) || !ctx.r3.u32) {
     original(ctx, base);
     return;
   }
@@ -111,7 +135,14 @@ void Widened(PPCContext& ctx, uint8_t* base, Original original) {
     return;
   }
   if (width) LogCamera(ctx.r3.u32, fov, aspect);
-  double wanted = fov * scale;
+  double angle = fov;
+  if (zoom != 1.0 && fov < kNormalFov - 0.001f && fov > 0.01f) {
+    const double normal = std::tan(kNormalFov / 2.0);
+    const double z = normal / std::tan(fov / 2.0);
+    angle = 2.0 * std::atan(normal / std::pow(z, zoom));
+    LogZoom(fov, float(angle));
+  }
+  double wanted = angle * scale;
   // Ultrawide: only cameras with a screen-like shape (the game's 16:9 or 4:3), not render-to-texture ones. tan(angle/2)
   // and the aspect both grow by k = picture / shape: the vertical scale (aspect / tan) stays the game's and the
   // picture's shape becomes the screen's. (The first version grew them by picture / aspect, ignoring the width

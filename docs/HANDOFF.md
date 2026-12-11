@@ -31,6 +31,15 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Aiming zoom (12 Dec 10:38, user): `--aim_zoom` in `src/fov.cpp` (default 1.0)
+
+Assumption (to confirm in the log): the game zooms by narrowing the camera angle below 45 deg (the camera default and
+the gameplay camera's angle in the 11 Dec log). Zoom z = tan(22.5) / tan(angle/2) becomes z^aim_zoom (0 none, 0.5,
+0.75, 1 game, 1.25, 1.5), then fov_scale / ultrawide as before; angles >= 45 untouched. Diagnostic: first 30 zoomed
+angles "fov: aiming zoom X deg -> Y deg". If the log shows no zoomed angles while aiming, the game zooms another way
+(camera distance) and this does nothing. Launcher: Display > Picture > "Aiming zoom" None / 50% / 75% / Original /
+125% / 150%. Not built yet.
+
 ### Release 0.1.3 (11 Dec 20:57, user: "good for a release")
 
 VERSION, GAME_VERSION and CMake WWOF_RELEASE 0.1.3 (game changes: skip_intro, fov, full_res_lighting, ultrawide,

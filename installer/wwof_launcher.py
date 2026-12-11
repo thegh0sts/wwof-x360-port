@@ -72,6 +72,8 @@ DISPLAY_MODES = ["Fullscreen", "Borderless", "Windowed"]
 # Field of view (src/fov.cpp --fov_scale, 11 Dec): every camera's angle times this, so aiming zoom and cutscenes keep
 # their changes in proportion.
 FOV_SCALES = ["1.0", "1.1", "1.2", "1.3", "1.4"]
+# Aiming zoom (src/fov.cpp --aim_zoom, 12 Dec): how much of the game's aiming zoom is kept.
+AIM_ZOOMS = ["0.0", "0.5", "0.75", "1.0", "1.25", "1.5"]
 
 
 def monitor_count():
@@ -305,6 +307,7 @@ DEFAULTS = {
     "hide_achievements": False,
     "skip_intro": False,  # src/skip_intro.cpp: the four logo videos at start-up (11 Dec)
     "fov": "1.0",         # src/fov.cpp: field of view multiplier, a FOV_SCALES value
+    "aim_zoom": "1.0",    # src/fov.cpp: aiming zoom kept, an AIM_ZOOMS value
     "full_res_lighting": False,  # src/frame_rate.cpp: 3D image and lighting at 1280x720, not 1120x640 (11 Dec)
     "language": "English",
     "deadzone": 0,
@@ -389,7 +392,8 @@ def load_settings():
                         ("texture_filtering", TEXTURE_FILTERING), ("fps", FPS), ("fps_counter", FPS_COUNTER),
                         ("render_threads", RENDER_THREADS),
                         ("audio_buffer", AUDIO_BUFFER), ("speakers", SPEAKERS), ("input_device", INPUT_DEVICES),
-                        ("display_mode", DISPLAY_MODES), ("fov", FOV_SCALES)):
+                        ("display_mode", DISPLAY_MODES), ("fov", FOV_SCALES),
+                        ("aim_zoom", AIM_ZOOMS)):
         if s.get(key) not in values:
             s[key] = DEFAULTS[key]
     if not isinstance(s.get("gpu"), str):
@@ -758,6 +762,7 @@ def game_cvars(s, screen=None) -> dict:
     c["dialogue_boost"] = bool(s.get("dialogue_boost"))
     c["background_mute"] = bool(s.get("background_mute", True))
     c["fov_scale"] = float(s.get("fov", "1.0"))
+    c["aim_zoom"] = float(s.get("aim_zoom", "1.0"))
     c["full_res_lighting"] = bool(s.get("full_res_lighting"))
     c["brightness"] = int(s.get("brightness", 100)) / 100  # the native renderer's last pass
     # FSR / CAS need FidelityFX, which only the Windows SDK has (tools/build_sdk.sh leaves it out on Linux).
@@ -897,6 +902,7 @@ LAUNCHER_CVARS = {
     "hide_achievements": ("achievement_popups",),
     "skip_intro": ("skip_intro",),
     "fov": ("fov_scale",),
+    "aim_zoom": ("aim_zoom",),
     "full_res_lighting": ("full_res_lighting",),
     "brightness": ("brightness",),
     "upscaling": ("present_effect",),
@@ -1377,15 +1383,20 @@ class SettingsView(tk.Frame):
         self._choice(right, 6, "fov", "Field of view", FOV_SCALES, [tr("Original"), "+10%", "+20%", "+30%", "+40%"])
         note(right, 7, "Widens every camera's view: more of the scene on screen, things a little smaller. Aiming "
                        "and cutscenes widen too, in proportion.")
+        # Aiming zoom (12 Dec; src/fov.cpp --aim_zoom).
+        self._choice(right, 8, "aim_zoom", "Aiming zoom", AIM_ZOOMS,
+                     [tr("None"), "50%", "75%", tr("Original"), "125%", "150%"])
+        note(right, 9, "How far the view zooms in while you aim: Original is the game's, None keeps the normal view, "
+                       "150% zooms in further.")
         self.vars["resolution"].trace_add("write", lambda *_: self._display_changed())
         self.vars["screen_ratio"].trace_add("write", lambda *_: self._display_changed())
-        self._subheading(right, 8, "Frame rate")
-        self._choice(right, 9, "fps", "Frame rate", FPS, ["30", "60", "90", "120", "∞"])  # ∞: uncapped (user, 4 Dec)
-        note(right, 10, "60 is the original. 90, 120 and ∞ (uncapped) are new: report anything that runs too fast "
+        self._subheading(right, 10, "Frame rate")
+        self._choice(right, 11, "fps", "Frame rate", FPS, ["30", "60", "90", "120", "∞"])  # ∞: uncapped (user, 4 Dec)
+        note(right, 12, "60 is the original. 90, 120 and ∞ (uncapped) are new: report anything that runs too fast "
                         "or too slow. With V-sync on, the frame rate stays at or below your screen's refresh rate.")
-        self._subheading(right, 11, "Start-up")
-        self._toggle(right, 12, "skip_intro", "Skip intro videos")
-        note(right, 13, "Skips the Universal, Warner Bros., Top Cow and GRIN logos when the game starts. The short "
+        self._subheading(right, 13, "Start-up")
+        self._toggle(right, 14, "skip_intro", "Skip intro videos")
+        note(right, 15, "Skips the Universal, Warner Bros., Top Cow and GRIN logos when the game starts. The short "
                         "legal screen still shows while the game loads.")
 
         box = self._page("Graphics")
