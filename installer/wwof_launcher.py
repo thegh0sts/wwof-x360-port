@@ -424,7 +424,10 @@ def load_install():
 def save_install(exe, game, root=None, edition_id=None):
     """Remembers the install, its disc ("edition", editions/) and that this launcher's version built it ("version")."""
     LAUNCHER_HOME.mkdir(parents=True, exist_ok=True)
-    info = {"exe": str(exe), "game": str(game), "root": str(root or Path(exe).parent), "version": VERSION}
+    # "version" is the game version built (GAME_VERSION, wwof.exe's marker), not the launcher's: a launcher-only
+    # release (0.1.2: launcher 0.1.2, game 0.1.1) recorded 0.1.2, and every start then said wwof.exe wasn't the game
+    # this install built (user, 11 Dec).
+    info = {"exe": str(exe), "game": str(game), "root": str(root or Path(exe).parent), "version": GAME_VERSION}
     if edition_id:
         info["edition"] = edition_id
     install_info_path().write_text(json.dumps(info, indent=2), encoding="utf-8")
@@ -867,6 +870,10 @@ def exe_mismatch(info):
     if not exe.is_file():
         return None
     found = exe_version(exe)
+    # An install recorded by a launcher-only release (the launcher's version, newer than the game it built): the game
+    # it built is GAME_VERSION.
+    if version_key(expected) > version_key(GAME_VERSION):
+        expected = GAME_VERSION
     if found is None:  # no marker: only a mismatch if this install's build should have one
         return (None, expected) if version_key(expected) >= version_key(FIRST_MARKED_VERSION) else None
     return None if version_key(found)[:3] == version_key(expected)[:3] else (found, expected)

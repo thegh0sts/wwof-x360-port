@@ -31,6 +31,14 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Bug in released 0.1.2: "wwof.exe isn't the game this install built" after any install (user 11 Dec 20:38)
+
+remember_install recorded "version": VERSION (the launcher's, 0.1.2) while wwof.exe's marker is WWOF_RELEASE =
+GAME_VERSION (0.1.1), so exe_mismatch fired after every (re)install with the 0.1.2 launcher. Fixed: the install
+records GAME_VERSION, and exe_mismatch treats a recorded version newer than GAME_VERSION as GAME_VERSION (installs
+already recorded as 0.1.2 stop nagging with the new launcher). Ships with 0.1.3; 0.1.2 users who reinstalled see the
+banner until then (harmless: the game is right).
+
 ### Audio options from 007 (11 Dec 20:14, user): speaker setup, dialogue boost, mute in the background
 
 `src/audio_options.cpp/.h` copied from 007 (namespace wwof::audio): --speakers auto/stereo/headphones (stereo fold
