@@ -136,13 +136,92 @@ def gpu_index(name):
     -1 (the SDK's pick: a dedicated card first) for Auto or a card that isn't there now."""
     gpus = vulkan_gpus() if name and name != "Auto" else []
     return gpus.index(name) if name in gpus else -1
+# Ultrawide output resolutions (experimental; from the Bourne launcher, user 11 Dec): they also set the picture's
+# shape: the game draws a wider 720-line picture (--aspect_ratio, src/ultrawide.cpp: 1680 x 720 at 21:9) with the
+# cameras widened to match (src/fov.cpp) and the lighting width with it (src/frame_rate.cpp), and the render
+# resolutions offered are that shape too (render_scales).
+ULTRAWIDE = ["2560×1080 ultrawide (experimental)", "3440×1440 ultrawide (experimental)",
+             "3840×1600 ultrawide (experimental)"]
 RES_FLAG = {"1080p": "1080p", "1440p": "1440p", "4K": "4k"}
-RES_SIZE = {"Original (720p)": (1280, 720), "1080p": (1920, 1080), "1440p": (2560, 1440), "4K": (3840, 2160)}
+RES_SIZE = {"Original (720p)": (1280, 720), "1080p": (1920, 1080), "1440p": (2560, 1440), "4K": (3840, 2160),
+            ULTRAWIDE[0]: (2560, 1080), ULTRAWIDE[1]: (3440, 1440), ULTRAWIDE[2]: (3840, 1600)}
+# Screen ratio (Display tab): which of the two lists the output resolution is chosen from.
+RATIOS = ["16:9", "21:9"]
+
+
+def is_ultrawide(resolution):
+    return resolution in ULTRAWIDE
+
+
+def ratio_resolutions(ratio):
+    """The output resolutions offered for a screen ratio."""
+    return list(ULTRAWIDE) if ratio == RATIOS[1] else list(RESOLUTIONS)
+
+
+def resolution_labels(resolutions):
+    """Short names on the selector: 720p .. 4K for 16:9, the size for an ultrawide one."""
+    short = {"Original (720p)": "720p", "1080p": "1080p", "1440p": "1440p", "4K": "4K"}
+    return [short.get(r) or r.split(" ")[0] for r in resolutions]
+
+
+def picture_width(resolution):
+    """The game's 720-line picture width for an output resolution: 1280 for 16:9, wider for ultrawide (720 x the
+    screen's shape, to 8 pixels, as src/ultrawide.cpp rounds it)."""
+    if not is_ultrawide(resolution):
+        return 1280
+    w, h = RES_SIZE[resolution]
+    return round(720 * w / h / 8) * 8
 # Render resolution: the size the native renderer draws at (BOTS_GFX_RENDER_SCALE); the game itself draws 1280x720
 # (its lighting at 1120x640, dieselx.cfg). Not tested in this game yet: deferred lighting reads exact pixel positions
 # (SDK patch 0012 scales them), so the original stays the default.
 SCALES = ["1280×720 (original)", "1920×1080", "2560×1440", "3840×2160 (demanding)"]
 SCALE_FACTOR = {SCALES[0]: 1, SCALES[1]: 1.5, SCALES[2]: 2, SCALES[3]: 3}
+
+
+def render_scales(resolution):
+    """Render resolutions offered for an output resolution (Bourne's): the 16:9 list for 16:9 outputs; for an
+    ultrawide output, its own shape at 720, 1080 and 1440 lines plus its exact size (no 2160: too demanding)."""
+    if not is_ultrawide(resolution):
+        return list(SCALES)
+    pw = picture_width(resolution)
+    w, h = RES_SIZE[resolution]
+    out = []
+    for k in sorted({1, 1.5, 2, h / 720}):
+        label = f"{round(pw * k)}×{round(720 * k)}"
+        if k == 1:
+            label += " (original height)"
+        elif abs(k - h / 720) < 1e-6:
+            label += " (your screen)"
+        out.append(label)
+    return out
+
+
+def render_labels(scales):
+    """Short names on the selector: 720p .. 2160p, "UW 1080p" for an ultrawide one."""
+    out = []
+    for s in scales:
+        height = s.split("×")[1].split(" ")[0]
+        out.append(("UW " if s not in SCALES else "") + f"{height}p")
+    return out
+
+
+def scale_factor(label):
+    """The render scale a render-resolution label stands for (its height / 720)."""
+    if label in SCALE_FACTOR:
+        return SCALE_FACTOR[label]
+    try:
+        return int(label.split("×")[1].split()[0]) / 720
+    except (IndexError, ValueError):
+        return 1
+
+
+def matching_scale(resolution, label):
+    """The render resolution for this output closest to an earlier choice (by render scale)."""
+    options = render_scales(resolution)
+    if label in options:
+        return label
+    want = scale_factor(label)
+    return min(options, key=lambda o: abs(scale_factor(o) - want))
 # SMAA 1x (native 0121, BOTS_GFX_SMAA): smoother edges than no AA without FXAA's blur (A/B 29 Nov).
 AA = ["Off", "SMAA", "FXAA"]  # "FXAA (strong)" dropped in 0.2.5 (saved choice becomes FXAA)
 # How the picture is scaled to the window (the runtime presenter's --present_effect, Vulkan and D3D12 alike): AMD
@@ -202,6 +281,7 @@ DEFAULTS = {
     "resolution": "1080p",
     # The original picture by default: render scales, AA and forced anisotropy aren't tested in this game yet.
     "render_scale": SCALES[0],
+    "screen_ratio": "16:9",  # follows the saved output resolution (load_settings)
     "aa": "Off",
     "upscaling": UPSCALING[0],
     "texture_filtering": "Game's own",
@@ -297,7 +377,7 @@ def load_settings():
         pass
     for old in ("button_prompts", "fullscreen", "fullscreen_mode"):
         s.pop(old, None)
-    for key, values in (("resolution", RESOLUTIONS), ("render_scale", SCALES), ("aa", AA), ("upscaling", UPSCALING),
+    for key, values in (("resolution", RESOLUTIONS + ULTRAWIDE), ("aa", AA), ("upscaling", UPSCALING),
                         ("texture_filtering", TEXTURE_FILTERING), ("fps", FPS), ("fps_counter", FPS_COUNTER),
                         ("render_threads", RENDER_THREADS),
                         ("audio_buffer", AUDIO_BUFFER), ("input_device", INPUT_DEVICES),
@@ -306,6 +386,8 @@ def load_settings():
             s[key] = DEFAULTS[key]
     if not isinstance(s.get("gpu"), str):
         s["gpu"] = "Auto"
+    s["render_scale"] = matching_scale(s["resolution"], s.get("render_scale") or SCALES[0])
+    s["screen_ratio"] = RATIOS[1] if is_ultrawide(s["resolution"]) else RATIOS[0]  # follows the saved output
     for key, lo, hi in (("brightness", 50, 200), ("deadzone", 0, 40), ("mouse_sensitivity", 10, 300),
                         ("monitor", 0, 16)):
         try:
@@ -638,9 +720,13 @@ def game_cvars(s, screen=None) -> dict:
     # Always explicit: the runtime's own default is fullscreen. --resolution (a preset) also sizes the window, so
     # it's used full screen only; windowed, the game's output size and the window size are set separately.
     full = s.get("display_mode") != "Windowed"
+    # Ultrawide (src/ultrawide.cpp): the picture's shape; 0 keeps the game's 16:9. The video mode is the output's
+    # size, so the presenter fits the wider picture to the screen without bars.
+    ultrawide = is_ultrawide(s["resolution"])
+    c["aspect_ratio"] = RES_SIZE[s["resolution"]][0] / RES_SIZE[s["resolution"]][1] if ultrawide else 0.0
     c["fullscreen"] = full
-    c["resolution"] = RES_FLAG[s["resolution"]] if full and s["resolution"] in RES_FLAG else ""
-    if not full and s["resolution"] in RES_FLAG:
+    c["resolution"] = RES_FLAG[s["resolution"]] if full and not ultrawide and s["resolution"] in RES_FLAG else ""
+    if ultrawide or (not full and s["resolution"] in RES_FLAG):
         c["video_mode_width"], c["video_mode_height"] = RES_SIZE[s["resolution"]]
     else:
         c["video_mode_width"], c["video_mode_height"] = 1280, 720  # the runtime's defaults
@@ -780,12 +866,13 @@ def exe_mismatch(info):
 # the way to make the game use it again after the debug menu changed it), and a runtime setting kept from the toml is
 # shown under the launcher setting it belongs to. (From Bourne 0.3.10.)
 _DISPLAY_CVARS = ("fullscreen", "resolution", "video_mode_width", "video_mode_height", "window_width", "window_height",
-                  "fullscreen_exclusive")
+                  "fullscreen_exclusive", "aspect_ratio")
 LAUNCHER_CVARS = {
     "monitor": ("monitor",),
     "gpu": ("vulkan_device",),
     "display_mode": _DISPLAY_CVARS,
     "resolution": _DISPLAY_CVARS,
+    "screen_ratio": _DISPLAY_CVARS,
     "fps": ("frame_rate", "vsync_interval"),
     "vsync": ("vsync",),
     "fps_counter": ("show_fps", "show_fps_detail"),
@@ -905,8 +992,9 @@ def game_env(s):
     """The native renderer's settings, read from the environment: render resolution, FXAA, texture filtering.
     (wwof.exe sets BOTS_GFX_NESTED_DRAWS itself, src/wwof_app.h; it's here too.)"""
     env = {"BOTS_GFX_NESTED_DRAWS": "1"}
-    k = SCALE_FACTOR.get(s.get("render_scale"), 1)
-    env["BOTS_GFX_RENDER_SCALE"] = f"{k:g}"
+    # A hair over the exact scale, so 1600 / 720 gives 1600 lines rather than 1599.
+    k = scale_factor(s.get("render_scale"))
+    env["BOTS_GFX_RENDER_SCALE"] = f"{k:g}" if k in (1, 1.5, 2, 3) else f"{k + 1e-6:.6f}"
     if s.get("aa") in FXAA_MODE:
         env["BOTS_GFX_FXAA"] = FXAA_MODE[s["aa"]]
     env["BOTS_GFX_SMAA"] = "1" if s.get("aa") == "SMAA" else "0"
@@ -1239,13 +1327,19 @@ class SettingsView(tk.Frame):
             note(box, row + 1, "The screen the game opens on, in Windows' order (Settings > System > Display "
                                "numbers them).")
             row += 2
-        self._choice(box, row, "resolution", "Output resolution", RESOLUTIONS, ["720p", "1080p", "1440p", "4K"])
-        self._toggle(box, row + 1, "vsync", "V-sync")
-        note(box, row + 2, "Off can smooth heavy scenes, with some tearing.")
-        row += 3
+        # Screen ratio, then the output resolutions of that shape (Bourne's layout, user 11 Dec).
+        self._choice(box, row, "screen_ratio", "Screen ratio", RATIOS)
+        note(box, row + 1, "Your screen's shape. 21:9 (ultrawide) is experimental: the game draws a wider picture "
+                           "with a wider view, and the menus and HUD spread to the edges.")
+        outputs = ratio_resolutions(self.s["screen_ratio"])
+        self._choice(box, row + 2, "resolution", "Output resolution", outputs, resolution_labels(outputs))
+        self._toggle(box, row + 3, "vsync", "V-sync")
+        note(box, row + 4, "Off can smooth heavy scenes, with some tearing.")
+        row += 5
         self._subheading(box, row, "Picture")
-        self._choice(box, row + 1, "render_scale", "Render resolution (sharper, slower)", SCALES,
-                     ["720p", "1080p", "1440p", "2160p"])
+        scales = render_scales(self.s["resolution"])
+        self._choice(box, row + 1, "render_scale", "Render resolution (sharper, slower)", scales,
+                     render_labels(scales))
         note(box, row + 2, "The game draws at 720p; the render resolution is what the native renderer draws it at. "
                            "Output resolution is the size of the picture on your screen. Higher render resolutions "
                            "are new in this game: report anything that looks wrong at them.")
@@ -1255,6 +1349,8 @@ class SettingsView(tk.Frame):
             note(box, row + 5, "How the picture is scaled to your screen. FSR 1 upscales with sharper edges than "
                                "bilinear: best with a render resolution below the output (e.g. 1440p on a 4K "
                                "screen).")
+        self.vars["resolution"].trace_add("write", lambda *_: self._display_changed())
+        self.vars["screen_ratio"].trace_add("write", lambda *_: self._display_changed())
         # Field of view (11 Dec; src/fov.cpp), after anti-aliasing and upscaling.
         self._choice(box, row + 6, "fov", "Field of view", FOV_SCALES,
                      [tr("Original"), "+10%", "+20%", "+30%", "+40%"])
@@ -1748,7 +1844,15 @@ class SettingsView(tk.Frame):
         holder.bind("<Left>", lambda _: pick(current() - 1))
         holder.bind("<Right>", lambda _: pick(current() + 1))
         holder.bind("<space>", lambda _: pick(current() + 1, wrap=True))
-        var.trace_add("write", draw)
+        trace = var.trace_add("write", draw)
+
+        def forget(e):  # a selector made again (_choice_selector) stops following the variable
+            if e.widget is holder:
+                try:
+                    var.trace_remove("write", trace)
+                except (tk.TclError, ValueError):
+                    pass
+        holder.bind("<Destroy>", forget, add="+")
         draw()
         return holder
 
@@ -1776,9 +1880,41 @@ class SettingsView(tk.Frame):
         v = self.vars[key] = tk.StringVar(value=self.s[key] if self.s[key] in values else DEFAULTS[key])
         setting_name(box, row, text)
         self.name_cells[key] = box.setting_cells[row]
+        self._choice_rows = getattr(self, "_choice_rows", {})
+        self._choice_rows[key] = (box, row, values)
+        self._choice_selector(key, values, labels)
+
+    def _choice_selector(self, key, values, labels):
+        """The selector of a choice row, (re)made with these values: the screen ratio changes the output and render
+        resolutions offered (_display_changed)."""
+        box, row, _ = self._choice_rows[key]
+        for old in box.grid_slaves(row=row, column=1):
+            old.destroy()
+        self._choice_rows[key] = (box, row, list(values))
+        v = self.vars[key]
         self._buttons(box, PANEL, [tr_label(x) for x in labels],
                       lambda: values.index(v.get()) if v.get() in values else 0,
                       lambda i: v.set(values[i]), v).grid(row=row, column=1, sticky="ew", pady=2)
+
+    def _display_changed(self):
+        """Keep the output and render resolutions consistent with the screen ratio and each other (Bourne's)."""
+        rows = getattr(self, "_choice_rows", {})
+        if "render_scale" not in rows or "resolution" not in rows:
+            return  # still building the page
+        outputs = ratio_resolutions(self.vars["screen_ratio"].get())
+        if rows["resolution"][2] != outputs:
+            self._choice_selector("resolution", outputs, resolution_labels(outputs))
+        if self.vars["resolution"].get() not in outputs:
+            # The other ratio's output was chosen: its counterpart (1440p <-> 3440x1440), else the ratio's default.
+            self.vars["resolution"].set(ULTRAWIDE[1] if self.vars["screen_ratio"].get() == RATIOS[1] else "1440p")
+            return  # the trace comes back here
+        resolution = self.vars["resolution"].get()
+        scales = render_scales(resolution)
+        if self._choice_rows["render_scale"][2] != scales:
+            self._choice_selector("render_scale", scales, render_labels(scales))
+        wanted = matching_scale(resolution, self.vars["render_scale"].get())
+        if wanted != self.vars["render_scale"].get():
+            self.vars["render_scale"].set(wanted)
 
     def _toggle(self, box, row, key, text, invert=False):
         """A settings row: its name on the left, the switch on the right (like the drop-downs)."""

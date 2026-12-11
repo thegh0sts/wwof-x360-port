@@ -54,7 +54,13 @@ full_res_lighting with ultrawide gives the picture's whole tiles (1680; 1720/172
 multiplier 1.0) and 42743C80 (gameplay: 45 deg, aspect 4/3, multiplier 4/3; picture shape = aspect x multiplier =
 16:9). Fix 2 grew tan and aspect by picture/aspect (1.75), ignoring the multiplier: the gameplay view came out a third
 too wide (squeezed). Fix 4: k = picture / (aspect x multiplier) (1.3125), tan and aspect both x k: vertical scale
-unchanged, shape 2.3333 (checked numerically). Then
+unchanged, shape 2.3333 (checked numerically). **User 20:08: "much better".** Launcher (20:10, from Bourne): Display > Window >
+"Screen ratio" 16:9 | 21:9 above Output resolution; 21:9 offers 2560x1080 / 3440x1440 / 3840x1600 (ULTRAWIDE, labels
+the sizes), render resolutions of the picture's shape (render_scales: 720 / 1080 / 1440 lines + the screen's exact
+height, labels "UW 720p".., BOTS_GFX_RENDER_SCALE = height/720 + 1e-6); game_cvars: aspect_ratio = output w/h,
+video_mode = output size, no --resolution preset for ultrawide. _choice rows remember (box, row, values) and
+_choice_selector rebuilds a selector when the ratio / output changes (_display_changed: the other ratio's output ->
+1440p <-> 3440x1440); _buttons now drops its var trace when destroyed. Act 7 garbage: still to compare with 16:9. Then
 (Bourne's list): EDRAM fit (G-buffer at 1680: 21 x 23 x 4 = 1932 of 2048 tiles with full-res lighting), camera aspect
 (+388) and Hor+ FOV, HUD / menus, videos 16:9, launcher ratio + outputs from Bourne.
 
