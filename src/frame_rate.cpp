@@ -24,6 +24,7 @@
 //    renderer's render scale multiplies that, as before).
 #include "generated/default/wwof_pch.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 
@@ -45,6 +46,7 @@ REXCVAR_DEFINE_BOOL(full_res_lighting, false, "GPU",
                     "Draw the 3D image and lighting at the full 1280x720 instead of the game's 1120x640 (sharper)");
 
 REX_EXTERN(__imp__sub_82550208);
+uint32_t WwofPictureWidth();  // ultrawide.cpp
 REX_EXTERN(__imp__sub_827D8390);
 
 namespace wwof::pad_prompts {
@@ -90,6 +92,17 @@ REX_HOOK_RAW(sub_82550208) {
       REXLOG_INFO("wwof: full_res_lighting: {} {} (dieselx.cfg has {})", name, int32_t(fallback),
                   int32_t(ctx.r3.u32));
       ctx.r3.u64 = uint64_t(fallback);
+      return;
+    }
+  }
+  // Ultrawide (ultrawide.cpp): the lighting width grows with the picture (1120 of 1280 -> 1470 of 1680), so the 3D
+  // image keeps the game's shape instead of being stretched sideways; never past the picture.
+  if (const uint32_t width = WwofPictureWidth()) {
+    if (GuestString(key) == "max_lighting_resolution_width") {
+      const uint32_t game = ctx.r3.u32;
+      const uint32_t wide = std::min(width, (game * width / 1280 + 15) / 16 * 16);
+      REXLOG_INFO("wwof: ultrawide: max_lighting_resolution_width {} (the game's {})", wide, game);
+      ctx.r3.u64 = wide;
       return;
     }
   }

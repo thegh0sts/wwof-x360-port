@@ -34,6 +34,8 @@ REX_EXTERN(__imp__sub_82295AD8);
 
 namespace {
 
+uint32_t g_width = 0;  // the widened picture's width, once set
+
 constexpr uint32_t kSettingsVtable = 0x82021D00;
 constexpr uint32_t kSettingsOffset = 724;  // Application+724
 
@@ -67,10 +69,15 @@ void WidenPicture(uint32_t application) {
   const double eighths = std::round(720.0 * aspect / 8.0);
   const uint32_t width = uint32_t(std::clamp(eighths, 120.0, 400.0)) * 8;  // 960..3200
   StoreFloat(settings + 24, float(width));
+  g_width = width;
   REXLOG_INFO("ultrawide: picture {} x 720 (aspect {:.4f}; the game's 1280 x 720)", width, aspect);
 }
 
 }  // namespace
+
+// The picture's width when ultrawide is on (0 otherwise): fov.cpp matches the cameras' shape to it, frame_rate.cpp
+// the lighting resolution.
+uint32_t WwofPictureWidth() { return g_width; }
 
 // The viewport object's base constructor; r28 is still Application's when the start-up calls it (directly, or
 // through sub_822A20A0, which only saves r28-r31 first).

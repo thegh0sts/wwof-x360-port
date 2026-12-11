@@ -41,7 +41,13 @@ takes BackBufferWidth/Height = int(vtable[0] sub_822AFA50 ->res)) and copies it 
 (Application:screen_resolution, sub_822AC570; the render setup's screen size, so the lighting min() too). In between it
 constructs the viewport (sub_822A20A0 at 0x822A8EA8 or sub_82295AD8 at 0x822A8ECC; 822A20A0 calls 82295AD8 first and
 only saves r28-r31). Hook sub_82295AD8 (first 2 calls only): r28 = Application, check [r28+724] vtable + 1280/720,
-set width = round(720 * aspect / 8) * 8. Next test: `--aspect_ratio=2.3333` with video mode + window 1680x720. Then
+set width = round(720 * aspect / 8) * 8. Next test: `--aspect_ratio=2.3333` with video mode + window 1680x720. **Test 2 (user 19:14):** HUD and menus spread to the
+edges (PAUSE top right, SELECT/BACK bottom right), the splash/cutscene video stays 16:9 in the middle with "Press X to
+skip" out at the left, but the world is stretched (cameras keep aspect +388 = 16:9; the 3D image is 1120x640 stretched
+to 1680x720), and act 7's cutscene / pause background is garbage (to compare without --aspect_ratio). Fix 2: fov.cpp
+also sets the camera aspect to width/720 while the projection and frustum are built, with Hor+ (tan(h/2) x
+picture/aspect; only cameras with aspect 1.2-2.0), and frame_rate.cpp scales max_lighting_resolution_width by
+width/1280 (1120 -> 1470 at 1680; 19 x 20 x 4 = 1520 EDRAM tiles). ultrawide.cpp exports WwofPictureWidth(). Then
 (Bourne's list): EDRAM fit (G-buffer at 1680: 21 x 23 x 4 = 1932 of 2048 tiles with full-res lighting), camera aspect
 (+388) and Hor+ FOV, HUD / menus, videos 16:9, launcher ratio + outputs from Bourne.
 

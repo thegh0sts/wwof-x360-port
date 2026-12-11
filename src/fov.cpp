@@ -11,10 +11,16 @@
 // and the culling widen together, and every camera keeps its own changes (aiming zoom, cutscenes) in proportion. The
 // game's scripts reading fov back see their own value. Capped at 150 degrees.
 // Found 11 Dec 2026 (set_fov binding -> field +372 -> the only readers in the camera class).
+//
+// Ultrawide (ultrawide.cpp): the cameras keep the game's own aspect ratio (+388, 16:9) on a wider picture, which
+// stretched the world (user 11 Dec 19:14). While the two run, the aspect becomes the picture's (width / 720) and the
+// horizontal angle grows to match (tan(angle/2) times the aspects' ratio), so the vertical view stays the game's and
+// the sides open up ("Hor+").
 
 #include "generated/default/wwof_pch.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 
@@ -27,11 +33,13 @@ REXCVAR_DEFINE_DOUBLE(fov_scale, 1.0, "Video",
                       "Field of view multiplier: 1.0 is the game's own, 1.2 a fifth wider (every camera, in proportion)");
 
 REX_EXTERN(__imp__sub_825B4A28);
+uint32_t WwofPictureWidth();  // ultrawide.cpp
 REX_EXTERN(__imp__sub_825B4AD0);
 
 namespace {
 
 constexpr uint32_t kFovOffset = 372;
+constexpr uint32_t kAspectOffset = 388;
 constexpr float kMaxFov = 150.0f * 3.14159265f / 180.0f;
 
 float* FovField(uint32_t camera) {
@@ -54,23 +62,36 @@ void StoreBE(float* p, float v) {
   std::memcpy(p, &bits, 4);
 }
 
-// Runs the original with the camera's angle widened, then puts the angle back.
+// Runs the original with the camera's angle widened (and, ultrawide, its aspect matched to the picture), then puts
+// both back.
 template <typename Original>
 void Widened(PPCContext& ctx, uint8_t* base, Original original) {
-  const double scale = REXCVAR_GET(fov_scale);
-  if (scale == 1.0 || !(scale > 0.25 && scale < 4.0) || !ctx.r3.u32) {
+  double scale = REXCVAR_GET(fov_scale);
+  if (!(scale > 0.25 && scale < 4.0)) scale = 1.0;
+  const uint32_t width = WwofPictureWidth();
+  if ((scale == 1.0 && !width) || !ctx.r3.u32) {
     original(ctx, base);
     return;
   }
   float* field = FovField(ctx.r3.u32);
-  const float fov = LoadBE(field);
+  float* aspect_field = rex::system::kernel_state()->memory()->TranslateVirtual<float*>(ctx.r3.u32 + kAspectOffset);
+  const float fov = LoadBE(field), aspect = LoadBE(aspect_field);
   if (!(fov > 0.0f && fov < 3.1f)) {  // not an angle we know how to widen
     original(ctx, base);
     return;
   }
-  StoreBE(field, std::min(float(fov * scale), std::max(fov, kMaxFov)));
+  double wanted = fov * scale;
+  // Ultrawide: only cameras with a screen-like shape (the game's 16:9 or 4:3), not render-to-texture ones.
+  const bool wide = width && aspect > 1.2f && aspect < 2.0f;
+  if (wide) {
+    const double picture = width / 720.0;
+    wanted = 2.0 * std::atan(std::tan(wanted / 2.0) * picture / aspect);
+    StoreBE(aspect_field, float(picture));
+  }
+  StoreBE(field, std::min(float(wanted), std::max(fov, kMaxFov)));
   original(ctx, base);
   StoreBE(field, fov);
+  if (wide) StoreBE(aspect_field, aspect);
 }
 
 }  // namespace
