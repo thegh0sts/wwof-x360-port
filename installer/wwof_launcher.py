@@ -212,6 +212,7 @@ DEFAULTS = {
     "vsync": True,
     "fps_counter": "Off",
     "hide_achievements": False,
+    "skip_intro": False,  # src/skip_intro.cpp: the four logo videos at start-up (11 Dec)
     "language": "English",
     "deadzone": 0,
     "vibration": True,
@@ -650,6 +651,7 @@ def game_cvars(s, screen=None) -> dict:
     c["show_fps"] = counter != "Off"
     c["show_fps_detail"] = counter.startswith("Detailed")
     c["achievement_popups"] = not s.get("hide_achievements")
+    c["skip_intro"] = bool(s.get("skip_intro"))
     c["brightness"] = int(s.get("brightness", 100)) / 100  # the native renderer's last pass
     # FSR / CAS need FidelityFX, which only the Windows SDK has (tools/build_sdk.sh leaves it out on Linux).
     c["present_effect"] = UPSCALING_EFFECT.get(s.get("upscaling"), "bilinear") if IS_WINDOWS else "bilinear"
@@ -781,6 +783,7 @@ LAUNCHER_CVARS = {
     "vsync": ("vsync",),
     "fps_counter": ("show_fps", "show_fps_detail"),
     "hide_achievements": ("achievement_popups",),
+    "skip_intro": ("skip_intro",),
     "brightness": ("brightness",),
     "upscaling": ("present_effect",),
     "language": ("user_language",),
@@ -1250,6 +1253,10 @@ class SettingsView(tk.Frame):
         self._subheading(right, 3, "Overlays")
         self._choice(right, 4, "fps_counter", "FPS counter", FPS_COUNTER, ["Off", "FPS", "Detailed"])
         self._toggle(right, 5, "hide_achievements", "Achievement pop-ups", invert=True)
+        self._subheading(right, 6, "Start-up")
+        self._toggle(right, 7, "skip_intro", "Skip intro videos")
+        note(right, 8, "Skips the Universal, Warner Bros., Top Cow and GRIN logos when the game starts. The short "
+                       "legal screen still shows while the game loads.")
 
         box = self._page("Graphics")
         right = box.right

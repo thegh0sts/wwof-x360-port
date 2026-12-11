@@ -31,6 +31,18 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Skip intro videos (11 Dec 17:21, user asked if possible): `src/skip_intro.cpp`, `--skip_intro` (default off)
+
+The start-up logos are played by boot-bundle Lua `data\lib\setups\loading\BootupEnvironment.luc` (main chunk:
+`intro_list = {UniversalLogo_1280_720, WBIELogo_1280_720, TopcowLogo_1280_720, grin_logo, legal_screen}.bik`; update()
+plays them from data/movies/, A/START skips each after 0.5 s, the last waits for NewLoadingEnvironment "load_done" and
+sets "intro_finished"; an empty list would hang, update only finishes from a playing video). Hook on luaU_undump
+sub_826AC888 (r4 ZIO {n, p}): when the chunk contains "BootupEnvironment.lua" and the exact words of main 18-24
+(NEWTABLE 0 5 0, LOADK 1-5 K10-K14, SETLIST 0 5 1), patch in place: LOADK 1 K14 (legal_screen) and SETLIST 0 1 1, so
+the list is {legal_screen.bik}. Patch checked on the real .luc in the cloud (disassembles as intended). Launcher:
+Display > Start-up > "Skip intro videos" -> skip_intro. **Not built yet**; a game change, so a release needs
+GAME_VERSION / WWOF_RELEASE 0.1.3 (installs rebuild).
+
 ### Release 0.1.2 (7 Dec 18:24, user): launcher only
 
 VERSION 0.1.2; GAME_VERSION and CMake WWOF_RELEASE stay 0.1.1 (no game, SDK or renderer change since v0.1.1 at
