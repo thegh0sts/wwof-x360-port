@@ -40,6 +40,14 @@ set "SKULL=%WORK%\skullburglar"
 
 where clang >nul 2>&1 || (echo clang not found. Run this from the x64 Native Tools Command Prompt. & exit /b 1)
 where cmake >nul 2>&1 || (echo cmake not found. & exit /b 1)
+rem A real Python 3 for glslang's configure (Bourne's fix, 10 Dec). Windows' "app execution alias" python3.exe in
+rem WindowsApps is only a stub that offers the Microsoft Store; CMake found it first (a python.org install has no
+rem python3.exe), glslang got no version from it and configure stopped. So find the real one and pass it to CMake.
+set "PYEXE="
+for /f "delims=" %%P in ('py -3 -c "import sys; print(sys.executable)" 2^>nul') do if not defined PYEXE set "PYEXE=%%P"
+if not defined PYEXE for /f "delims=" %%P in ('where python 2^>nul ^| findstr /v /i "WindowsApps"') do if not defined PYEXE set "PYEXE=%%P"
+if not defined PYEXE (echo Python 3 not found: install it from python.org, or turn off the python aliases in Settings, Apps, Advanced app settings, App execution aliases. & exit /b 1)
+echo Python: !PYEXE!
 where git >nul 2>&1 || (echo git not found. & exit /b 1)
 
 if not exist "%WORK%" mkdir "%WORK%"
@@ -115,7 +123,7 @@ if "%TBC_NATIVE%"=="1" (
   set "EXTRA=-DREXGLUE_USE_VULKAN=OFF -DREXGLUE_BUILD_XENOS=ON -DREXGLUE_EXTRA_GPU_PLUGINS="
 )
 pushd "%SDK%"
-cmake --preset win-amd64 -DREXGLUE_ENABLE_FIDELITYFX=ON !EXTRA! || (popd & exit /b 1)
+cmake --preset win-amd64 -DREXGLUE_ENABLE_FIDELITYFX=ON "-DPYTHON_EXECUTABLE=!PYEXE:\=/!" "-DPython3_EXECUTABLE=!PYEXE:\=/!" !EXTRA! || (popd & exit /b 1)
 rem A fresh install folder: files from earlier builds (the Release copies, the Xenos plugin) would
 rem otherwise stay in it and be packed into the installer's SDK bundle.
 if exist out\install\win-amd64 rmdir /s /q out\install\win-amd64
