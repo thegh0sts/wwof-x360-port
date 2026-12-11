@@ -1361,27 +1361,28 @@ class SettingsView(tk.Frame):
         self._subheading(box, row, "Overlays")
         self._choice(box, row + 1, "fps_counter", "FPS counter", FPS_COUNTER, ["Off", "FPS", "Detailed"])
         self._toggle(box, row + 2, "hide_achievements", "Achievement pop-ups", invert=True)
-        self._subheading(right, 0, "Frame rate")
-        self._choice(right, 1, "fps", "Frame rate", FPS, ["30", "60", "90", "120", "∞"])  # ∞: uncapped (user, 4 Dec)
-        note(right, 2, "60 is the original. 90, 120 and ∞ (uncapped) are new: report anything that runs too fast "
-                       "or too slow. With V-sync on, the frame rate stays at or below your screen's refresh rate.")
-        self._subheading(right, 3, "Picture")
+        # Picture at the top of the right column, then Frame rate (user, 11 Dec 20:49).
+        self._subheading(right, 0, "Picture")
         scales = render_scales(self.s["resolution"])
-        self._choice(right, 4, "render_scale", "Render resolution (sharper, slower)", scales, render_labels(scales))
-        note(right, 5, "The game draws at 720p; the render resolution is what the native renderer draws it at. "
+        self._choice(right, 1, "render_scale", "Render resolution (sharper, slower)", scales, render_labels(scales))
+        note(right, 2, "The game draws at 720p; the render resolution is what the native renderer draws it at. "
                        "Output resolution is the size of the picture on your screen. Higher render resolutions are "
                        "new in this game: report anything that looks wrong at them.")
-        self._choice(right, 6, "aa", "Anti-aliasing", AA, ["Off", "SMAA", "FXAA"])
+        self._choice(right, 3, "aa", "Anti-aliasing", AA, ["Off", "SMAA", "FXAA"])
         if IS_WINDOWS:  # the Linux SDK is built without FidelityFX (tools/build_sdk.sh)
-            self._choice(right, 7, "upscaling", "Upscaling", UPSCALING, ["Bilinear", "FSR 1", "CAS"])
-            note(right, 8, "How the picture is scaled to your screen. FSR 1 upscales with sharper edges than "
+            self._choice(right, 4, "upscaling", "Upscaling", UPSCALING, ["Bilinear", "FSR 1", "CAS"])
+            note(right, 5, "How the picture is scaled to your screen. FSR 1 upscales with sharper edges than "
                            "bilinear: best with a render resolution below the output (e.g. 1440p on a 4K screen).")
         # Field of view (11 Dec; src/fov.cpp), after anti-aliasing and upscaling.
-        self._choice(right, 9, "fov", "Field of view", FOV_SCALES, [tr("Original"), "+10%", "+20%", "+30%", "+40%"])
-        note(right, 10, "Widens every camera's view: more of the scene on screen, things a little smaller. Aiming "
-                        "and cutscenes widen too, in proportion.")
+        self._choice(right, 6, "fov", "Field of view", FOV_SCALES, [tr("Original"), "+10%", "+20%", "+30%", "+40%"])
+        note(right, 7, "Widens every camera's view: more of the scene on screen, things a little smaller. Aiming "
+                       "and cutscenes widen too, in proportion.")
         self.vars["resolution"].trace_add("write", lambda *_: self._display_changed())
         self.vars["screen_ratio"].trace_add("write", lambda *_: self._display_changed())
+        self._subheading(right, 8, "Frame rate")
+        self._choice(right, 9, "fps", "Frame rate", FPS, ["30", "60", "90", "120", "∞"])  # ∞: uncapped (user, 4 Dec)
+        note(right, 10, "60 is the original. 90, 120 and ∞ (uncapped) are new: report anything that runs too fast "
+                        "or too slow. With V-sync on, the frame rate stays at or below your screen's refresh rate.")
         self._subheading(right, 11, "Start-up")
         self._toggle(right, 12, "skip_intro", "Skip intro videos")
         note(right, 13, "Skips the Universal, Warner Bros., Top Cow and GRIN logos when the game starts. The short "
