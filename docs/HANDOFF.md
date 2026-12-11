@@ -31,6 +31,13 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Release 0.1.3 (11 Dec 20:57, user: "good for a release")
+
+VERSION, GAME_VERSION and CMake WWOF_RELEASE 0.1.3 (game changes: skip_intro, fov, full_res_lighting, ultrawide,
+audio options; installs rebuild), SDK bundle wwof8 (OWN_PATCHES wf43: SDK patch 0042). Notes docs/releases/0.1.3.md.
+Tag push is the user's (the cloud can't push tags: 403): `git tag v0.1.3 origin/main`, `git push origin v0.1.3`.
+Open: act 7 garbage seen at 21:9 (not yet compared at 16:9); issue #3 (airplane level lines).
+
 ### Bug in released 0.1.2: "wwof.exe isn't the game this install built" after any install (user 11 Dec 20:38)
 
 remember_install recorded "version": VERSION (the launcher's, 0.1.2) while wwof.exe's marker is WWOF_RELEASE =
