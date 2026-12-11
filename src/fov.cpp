@@ -45,6 +45,7 @@ namespace {
 
 constexpr uint32_t kFovOffset = 372;
 constexpr uint32_t kAspectOffset = 388;
+constexpr uint32_t kMultiplierOffset = 392;
 constexpr float kMaxFov = 150.0f * 3.14159265f / 180.0f;
 
 float* FovField(uint32_t camera) {
@@ -82,7 +83,8 @@ void LogCamera(uint32_t camera, float fov, float aspect) {
     if (s.first == a_bits && s.second == m_bits) return;
   seen.emplace_back(a_bits, m_bits);
   REXLOG_INFO("fov: camera {:08X} fov {:.1f} deg, aspect {:.4f}, width multiplier {:.4f}{}", camera,
-              fov * 57.29578f, aspect, multiplier, (aspect > 1.2f && aspect < 2.0f) ? " (widened)" : "");
+              fov * 57.29578f, aspect, multiplier,
+              (aspect * multiplier > 1.2f && aspect * multiplier < 2.0f) ? " (widened)" : "");
 }
 
 // Runs the original with the camera's angle widened (and, ultrawide, its aspect matched to the picture), then puts
@@ -99,18 +101,26 @@ void Widened(PPCContext& ctx, uint8_t* base, Original original) {
   float* field = FovField(ctx.r3.u32);
   float* aspect_field = rex::system::kernel_state()->memory()->TranslateVirtual<float*>(ctx.r3.u32 + kAspectOffset);
   const float fov = LoadBE(field), aspect = LoadBE(aspect_field);
+  // The picture's shape for this camera is aspect x width multiplier (m11 / m00): the game's gameplay camera is
+  // 4/3 x 4/3 = 16:9 (log 11 Dec 20:02).
+  const float multiplier =
+      LoadBE(rex::system::kernel_state()->memory()->TranslateVirtual<float*>(ctx.r3.u32 + kMultiplierOffset));
+  const float shape = aspect * multiplier;
   if (!(fov > 0.0f && fov < 3.1f)) {  // not an angle we know how to widen
     original(ctx, base);
     return;
   }
   if (width) LogCamera(ctx.r3.u32, fov, aspect);
   double wanted = fov * scale;
-  // Ultrawide: only cameras with a screen-like shape (the game's 16:9 or 4:3), not render-to-texture ones.
-  const bool wide = width && aspect > 1.2f && aspect < 2.0f;
+  // Ultrawide: only cameras with a screen-like shape (the game's 16:9 or 4:3), not render-to-texture ones. tan(angle/2)
+  // and the aspect both grow by k = picture / shape: the vertical scale (aspect / tan) stays the game's and the
+  // picture's shape becomes the screen's. (The first version grew them by picture / aspect, ignoring the width
+  // multiplier: the gameplay camera came out a third too wide.)
+  const bool wide = width && shape > 1.2f && shape < 2.0f && multiplier > 0.0f;
   if (wide) {
-    const double picture = width / 720.0;
-    wanted = 2.0 * std::atan(std::tan(wanted / 2.0) * picture / aspect);
-    StoreBE(aspect_field, float(picture));
+    const double k = (width / 720.0) / shape;
+    wanted = 2.0 * std::atan(std::tan(wanted / 2.0) * k);
+    StoreBE(aspect_field, float(aspect * k));
   }
   StoreBE(field, std::min(float(wanted), std::max(fov, kMaxFov)));
   original(ctx, base);
