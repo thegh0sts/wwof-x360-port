@@ -217,6 +217,7 @@ DEFAULTS = {
     "hide_achievements": False,
     "skip_intro": False,  # src/skip_intro.cpp: the four logo videos at start-up (11 Dec)
     "fov": "1.0",         # src/fov.cpp: field of view multiplier, a FOV_SCALES value
+    "full_res_lighting": False,  # src/frame_rate.cpp: 3D image and lighting at 1280x720, not 1120x640 (11 Dec)
     "language": "English",
     "deadzone": 0,
     "vibration": True,
@@ -657,6 +658,7 @@ def game_cvars(s, screen=None) -> dict:
     c["achievement_popups"] = not s.get("hide_achievements")
     c["skip_intro"] = bool(s.get("skip_intro"))
     c["fov_scale"] = float(s.get("fov", "1.0"))
+    c["full_res_lighting"] = bool(s.get("full_res_lighting"))
     c["brightness"] = int(s.get("brightness", 100)) / 100  # the native renderer's last pass
     # FSR / CAS need FidelityFX, which only the Windows SDK has (tools/build_sdk.sh leaves it out on Linux).
     c["present_effect"] = UPSCALING_EFFECT.get(s.get("upscaling"), "bilinear") if IS_WINDOWS else "bilinear"
@@ -790,6 +792,7 @@ LAUNCHER_CVARS = {
     "hide_achievements": ("achievement_popups",),
     "skip_intro": ("skip_intro",),
     "fov": ("fov_scale",),
+    "full_res_lighting": ("full_res_lighting",),
     "brightness": ("brightness",),
     "upscaling": ("present_effect",),
     "language": ("user_language",),
@@ -1277,6 +1280,9 @@ class SettingsView(tk.Frame):
                      "are.")
         self._choice(box, 3, "texture_filtering", "Texture filtering", TEXTURE_FILTERING, ["Original", "4x", "8x", "16x"])
         note(box, 4, "Keeps floors and walls sharp at an angle. The HUD and text keep the game's own filtering.")
+        self._toggle(box, 5, "full_res_lighting", "Full-resolution lighting")
+        note(box, 6, "The game draws its 3D scene and lighting at 1120x640 and stretches it to 720p. On: the full "
+                     "1280x720 (sharper, a little slower), multiplied by the render resolution as before.")
         self._subheading(right, 0, "Performance")
         self._choice(right, 1, "render_threads", "Render threads", RENDER_THREADS, ["Auto", "1", "2", "3", "4"])
         note(right, 2, tr("2 records the drawing on a second thread: faster in busy scenes. 3 also copies textures on "

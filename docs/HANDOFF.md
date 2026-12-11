@@ -31,6 +31,18 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Full-resolution lighting (11 Dec 18:48, user): `--full_res_lighting` in `src/frame_rate.cpp` (default off)
+
+dieselx.cfg `max_lighting_resolution_width/height` (1120x640) are read through the same config integer getter
+sub_82550208 the frame-rate code hooks (0x8229C258 / 0x8229C2FC, default argument = the screen size from the render
+setup's r5 vector); the game uses min(cfg, screen) per axis (0x8229C334-0x8229C36C) and sets a flag when both equal
+the screen (0x8229C3C0..). With the switch the hook returns the default (screen, 1280x720). EDRAM check: G-buffer = 3
+colour RTs + D24S8, 2 predicated tiles; at 1280x360 per tile each surface is 16 x 23 = 368 tiles, 4 = 1472 of 2048:
+fits. Larger than the screen isn't possible this way (clamped to the screen; render scale supersamples on top).
+Launcher: Graphics > Picture > "Full-resolution lighting". **Not built or seen yet**: check the scene, the lighting
+tile edges (the 40-pixel depth-tile halves and 0040's vPos logic were measured at 1120 wide), the luminance chain, and
+the cost.
+
 ### Field of view (11 Dec 18:45, user): `src/fov.cpp`, `--fov_scale` (default 1.0)
 
 The camera (Diesel; Lua methods set_fov / fov / aspect_ratio / width_multiplier / near_range / far_range bound at

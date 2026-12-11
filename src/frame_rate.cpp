@@ -16,6 +16,12 @@
 //   frame_rate = -1   the game's own dieselx.cfg value, no limiter
 // --vsync_interval (0, 1, 2) still overrides the game's value by hand when set (-1 = from frame_rate); then the
 // limiter only runs when frame_rate asks for one.
+//
+// 3. Full-resolution lighting (--full_res_lighting, 11 Dec): the same getter reads `max_lighting_resolution_width` /
+//    `_height` (dieselx.cfg: 1120 x 640) at 0x8229C258 / 0x8229C2FC, with the screen's size as the default; the
+//    game draws its 3D image and lighting at min(that, screen) and stretches it to the screen. With the switch on
+//    the getter returns the default (the screen's size, 1280 x 720), so they're drawn at the full 720p (and the
+//    renderer's render scale multiplies that, as before).
 #include "generated/default/wwof_pch.h"
 
 #include <cstdint>
@@ -35,6 +41,8 @@ REXCVAR_DEFINE_INT32(frame_rate, 60, "GPU",
 REXCVAR_DEFINE_INT32(vsync_interval, -1, "GPU",
                      "By hand: display refreshes per game frame (0 = don't wait, 1 = 60 FPS, 2 = 30 FPS); -1 = from "
                      "frame_rate");
+REXCVAR_DEFINE_BOOL(full_res_lighting, false, "GPU",
+                    "Draw the 3D image and lighting at the full 1280x720 instead of the game's 1120x640 (sharper)");
 
 REX_EXTERN(__imp__sub_82550208);
 REX_EXTERN(__imp__sub_827D8390);
@@ -74,8 +82,17 @@ int32_t LimitFor(int32_t fps) { return (fps > 0 && fps != 30 && fps != 60) ? fps
 }  // namespace
 
 REX_HOOK_RAW(sub_82550208) {
-  const uint32_t key = ctx.r4.u32;
+  const uint32_t key = ctx.r4.u32, fallback = ctx.r5.u32;
   __imp__sub_82550208(ctx, base);
+  if (REXCVAR_GET(full_res_lighting)) {
+    const std::string name = GuestString(key);
+    if (name == "max_lighting_resolution_width" || name == "max_lighting_resolution_height") {
+      REXLOG_INFO("wwof: full_res_lighting: {} {} (dieselx.cfg has {})", name, int32_t(fallback),
+                  int32_t(ctx.r3.u32));
+      ctx.r3.u64 = uint64_t(fallback);
+      return;
+    }
+  }
   const int32_t by_hand = REXCVAR_GET(vsync_interval);
   const int32_t wanted = by_hand >= 0 ? by_hand : IntervalFor(REXCVAR_GET(frame_rate));
   if (wanted < 0) return;
