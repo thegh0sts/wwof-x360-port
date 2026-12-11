@@ -47,7 +47,10 @@ skip" out at the left, but the world is stretched (cameras keep aspect +388 = 16
 to 1680x720), and act 7's cutscene / pause background is garbage (to compare without --aspect_ratio). Fix 2: fov.cpp
 also sets the camera aspect to width/720 while the projection and frustum are built, with Hor+ (tan(h/2) x
 picture/aspect; only cameras with aspect 1.2-2.0), and frame_rate.cpp scales max_lighting_resolution_width by
-width/1280 (1120 -> 1470 at 1680; 19 x 20 x 4 = 1520 EDRAM tiles). ultrawide.cpp exports WwofPictureWidth(). Then
+width/1280 (1120 -> 1470 at 1680; 19 x 20 x 4 = 1520 EDRAM tiles). ultrawide.cpp exports WwofPictureWidth(). **Test 3 (user 19:29-20:04):** proportions right after fix 2 (no log needed), but a
+strip down the right edge unlit / different: the lighting width 1470 isn't whole 80-pixel EDRAM tiles (1120 = 14
+tiles), the last 30 px went unlit. Fix 3: lighting width rounded to the nearest 80 (1680 -> 1440, 1720/1728 -> 1520),
+full_res_lighting with ultrawide gives the picture's whole tiles (1680; 1720/1728 -> 1680). Then
 (Bourne's list): EDRAM fit (G-buffer at 1680: 21 x 23 x 4 = 1932 of 2048 tiles with full-res lighting), camera aspect
 (+388) and Hor+ FOV, HUD / menus, videos 16:9, launcher ratio + outputs from Bourne.
 

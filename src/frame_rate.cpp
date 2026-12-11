@@ -86,8 +86,17 @@ int32_t LimitFor(int32_t fps) { return (fps > 0 && fps != 30 && fps != 60) ? fps
 REX_HOOK_RAW(sub_82550208) {
   const uint32_t key = ctx.r4.u32, fallback = ctx.r5.u32;
   __imp__sub_82550208(ctx, base);
+  // The lighting width must be whole 80-pixel tiles: the game's lighting passes work in 80-pixel EDRAM tiles (1120 =
+  // 14), and at 1470 the last 30 pixels went unlit, a strip down the right of a 21:9 picture (user 11 Dec 20:04).
+  const uint32_t picture = WwofPictureWidth();
+  const uint32_t max_tiles = picture / 80 * 80;
   if (REXCVAR_GET(full_res_lighting)) {
     const std::string name = GuestString(key);
+    if (picture && name == "max_lighting_resolution_width") {
+      REXLOG_INFO("wwof: full_res_lighting: {} {} (ultrawide picture {})", name, max_tiles, picture);
+      ctx.r3.u64 = max_tiles;
+      return;
+    }
     if (name == "max_lighting_resolution_width" || name == "max_lighting_resolution_height") {
       REXLOG_INFO("wwof: full_res_lighting: {} {} (dieselx.cfg has {})", name, int32_t(fallback),
                   int32_t(ctx.r3.u32));
@@ -95,12 +104,13 @@ REX_HOOK_RAW(sub_82550208) {
       return;
     }
   }
-  // Ultrawide (ultrawide.cpp): the lighting width grows with the picture (1120 of 1280 -> 1470 of 1680), so the 3D
-  // image keeps the game's shape instead of being stretched sideways; never past the picture.
-  if (const uint32_t width = WwofPictureWidth()) {
+  // Ultrawide (ultrawide.cpp): the lighting width grows with the picture (1120 of 1280 -> 1440 of 1680: 1470 to the
+  // nearest whole tile), so the 3D image keeps about the game's shape instead of being stretched sideways; never past
+  // the picture's whole tiles.
+  if (const uint32_t width = picture) {
     if (GuestString(key) == "max_lighting_resolution_width") {
       const uint32_t game = ctx.r3.u32;
-      const uint32_t wide = std::min(width, (game * width / 1280 + 15) / 16 * 16);
+      const uint32_t wide = std::clamp((game * width / 1280 + 40) / 80 * 80, 80u, std::max(max_tiles, 80u));
       REXLOG_INFO("wwof: ultrawide: max_lighting_resolution_width {} (the game's {})", wide, game);
       ctx.r3.u64 = wide;
       return;
