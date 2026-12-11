@@ -31,6 +31,16 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Audio options from 007 (11 Dec 20:14, user): speaker setup, dialogue boost, mute in the background
+
+`src/audio_options.cpp/.h` copied from 007 (namespace wwof::audio): --speakers auto/stereo/headphones (stereo fold
+weights via rex/audio/downmix.h SetStereoFold; stereo on a surround device needs the SDK's `audio_stereo_output`, new
+SDK patch **0042-audio-stereo-output.patch** = 007's 0038), --dialogue_boost (centre kept, rest quieter; 5.1 through
+SetSurroundMix + output gain), --background_mute (default on; audio_mute while the window lacks focus). Setup() from
+WwofApp::OnPreSetup, FocusChanged from OnWindowFocusChanged. **OWN_PATCHES wf43, SDK_BUNDLE wwof8** (SDK rebuild:
+tools\build_sdk.bat). Launcher Audio tab as 007's: Output (Speaker setup, Audio buffer) | Mix (Dialogue boost, Mute in
+the background); 007's translations appended to launcher_text.py. Syntax-checked; not built.
+
 ### Ultrawide, experimental (11 Dec 19:00-19:10, user): `src/ultrawide.cpp`, `--aspect_ratio` (0 = 16:9)
 
 Test 1 (user 19:06): `--video_mode_width=1680 --video_mode_height=720` windowed 1680x720 = everything stretched: the

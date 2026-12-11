@@ -31,6 +31,7 @@ set(WWOF_SOURCES
     src/skip_intro.cpp
     src/fov.cpp
     src/ultrawide.cpp
+    src/audio_options.cpp
 )
 
 if(WIN32)

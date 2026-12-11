@@ -263,6 +263,11 @@ RENDER_THREADS = ["Auto", "1 (original)", "2", "3", "4"]
 # dry (crackling, gaps: "SDLCallback: no frames queued" in the log), at the cost of a little delay. (From Bourne.)
 AUDIO_BUFFER = ["Normal", "Large", "Largest"]
 AUDIO_FRAMES = {"Normal": 8, "Large": 16, "Largest": 32}
+# From the 007 launcher (user, 11 Dec): the speaker setup (src/audio_options.cpp: Auto as Windows' speaker setup,
+# else the SDK's stereo fold, tools/sdk-patches/0042; Headphones with the rear channels quieter), dialogue boost and
+# mute in the background.
+SPEAKERS = ["Auto", "Stereo", "Headphones"]
+SPEAKERS_CVAR = {"Auto": "auto", "Stereo": "stereo", "Headphones": "headphones"}
 
 
 def auto_render_threads():
@@ -288,6 +293,9 @@ DEFAULTS = {
     # Draw recording, texture and upload workers (native 0093, 0099, 0103), as many as the PC has room for.
     "render_threads": "Auto",
     "audio_buffer": "Normal",
+    "speakers": "Auto",
+    "dialogue_boost": False,
+    "background_mute": True,
     # The native renderer's own brightness curve (wwof_app.h --brightness), on top of the game's slider: 100 = as
     # the game draws it.
     "brightness": 100,
@@ -380,7 +388,7 @@ def load_settings():
     for key, values in (("resolution", RESOLUTIONS + ULTRAWIDE), ("aa", AA), ("upscaling", UPSCALING),
                         ("texture_filtering", TEXTURE_FILTERING), ("fps", FPS), ("fps_counter", FPS_COUNTER),
                         ("render_threads", RENDER_THREADS),
-                        ("audio_buffer", AUDIO_BUFFER), ("input_device", INPUT_DEVICES),
+                        ("audio_buffer", AUDIO_BUFFER), ("speakers", SPEAKERS), ("input_device", INPUT_DEVICES),
                         ("display_mode", DISPLAY_MODES), ("fov", FOV_SCALES)):
         if s.get(key) not in values:
             s[key] = DEFAULTS[key]
@@ -743,6 +751,9 @@ def game_cvars(s, screen=None) -> dict:
     c["show_fps_detail"] = counter.startswith("Detailed")
     c["achievement_popups"] = not s.get("hide_achievements")
     c["skip_intro"] = bool(s.get("skip_intro"))
+    c["speakers"] = SPEAKERS_CVAR.get(s.get("speakers"), "auto")
+    c["dialogue_boost"] = bool(s.get("dialogue_boost"))
+    c["background_mute"] = bool(s.get("background_mute", True))
     c["fov_scale"] = float(s.get("fov", "1.0"))
     c["full_res_lighting"] = bool(s.get("full_res_lighting"))
     c["brightness"] = int(s.get("brightness", 100)) / 100  # the native renderer's last pass
@@ -884,6 +895,9 @@ LAUNCHER_CVARS = {
     "upscaling": ("present_effect",),
     "language": ("user_language",),
     "audio_buffer": ("audio_maxqframes",),
+    "speakers": ("speakers",),
+    "dialogue_boost": ("dialogue_boost",),
+    "background_mute": ("background_mute",),
     "deadzone": ("left_stick_deadzone_percentage", "right_stick_deadzone_percentage"),
     "vibration": ("vibration",),
     "input_device": ("pad_prompts", "mnk_mode", "mnk_mouse", "mnk_sensitivity", "mouse_invert"),
@@ -1398,12 +1412,23 @@ class SettingsView(tk.Frame):
                            "the wrong card (laptops with two).")
 
         box = self._page("Audio")
+        right = box.right
         # No game language setting: the disc decides it, or on the English/French disc the choice made in the
-        # installer (a reinstall changes it). User, 4 Dec.
-        self._subheading(box, 0, "Sound")
-        self._choice(box, 1, "audio_buffer", "Audio buffer", AUDIO_BUFFER)
-        note(box, 2, "Raise if the sound crackles or cuts out: the game gets more time to prepare its sound. Each "
+        # installer (a reinstall changes it). User, 4 Dec. Laid out as 007's (user, 11 Dec).
+        self._subheading(box, 0, "Output")
+        self._choice(box, 1, "speakers", "Speaker setup", SPEAKERS)
+        note(box, 2, "Auto follows Windows: 5.1 when your sound device is set up for surround, otherwise stereo. "
+                     "Stereo always mixes down to two speakers. Headphones does the same with the sounds from "
+                     "behind you quieter.")
+        self._choice(box, 3, "audio_buffer", "Audio buffer", AUDIO_BUFFER)
+        note(box, 4, "Raise if the sound crackles or cuts out: the game gets more time to prepare its sound. Each "
                      "step adds a little delay (Normal about 40 ms, Large 85 ms, Largest 170 ms).")
+        self._subheading(right, 0, "Mix")
+        self._toggle(right, 1, "dialogue_boost", "Dialogue boost")
+        note(right, 2, "Speech clearer over gunfire and music: voices stay as loud, everything else goes a little "
+                       "quieter.")
+        self._toggle(right, 3, "background_mute", "Mute in the background")
+        note(right, 4, "No sound while you're in another window (Alt+Tab); it comes back when you return to the game.")
 
         box = self._page("Controls")
         right = box.right

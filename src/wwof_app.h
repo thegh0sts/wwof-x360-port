@@ -15,6 +15,7 @@
 #include <rex/ui/overlay/achievement_notification.h>
 
 #include "crash_win.h"
+#include "audio_options.h"
 
 REXCVAR_DEFINE_BOOL(achievement_popups, true, "UI", "Show the achievement unlocked popup");
 
@@ -83,6 +84,7 @@ class WwofApp : public rex::ReXApp {
   void OnPreSetup(rex::RuntimeConfig& config) override {
     wwof::kbm_binds::SetDefaults();  // keyboard/mouse binds (src/kbm_binds.cpp)
     wwof::keyboard_prompts::Write();  // keyboard prompts from those binds (src/keyboard_prompts.cpp)
+    wwof::audio::Setup();  // speaker setup and dialogue boost, before the sound device opens (src/audio_options.cpp)
     if (REXCVAR_GET(tracy)) rex::perf::Profiler::Startup();
     if (config.gpu_plugin.empty()) {
       config.gpu_plugin = "native";
@@ -101,6 +103,9 @@ class WwofApp : public rex::ReXApp {
 #endif
     }
   }
+
+  // Alt-tab mutes when --background_mute is on (src/audio_options.cpp).
+  void OnWindowFocusChanged(bool focused) override { wwof::audio::FocusChanged(focused); }
 
  private:
   bool native_renderer_ = false;
