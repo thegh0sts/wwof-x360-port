@@ -2504,8 +2504,9 @@ class SettingsView(tk.Frame):
 class Launcher:
     def __init__(self):
         self.root = make_root(APP_NAME)
-        # A fixed size: the settings tabs scroll instead (user, 25 Nov).
-        height = min(720, self.root.winfo_screenheight() - 80)
+        # A fixed size: the settings tabs scroll instead (user, 25 Nov). 800 tall since 12 Dec (was 720; user: the
+        # Display tab shouldn't scroll now that it has field of view, aiming zoom and skip intro).
+        height = min(800, self.root.winfo_screenheight() - 80)
         self.root.geometry(f"980x{height}")
         self.root.resizable(False, False)
         self.view = None
