@@ -35,7 +35,7 @@ black, look at what its background samples (draw trace while paused).
 - First tab renamed "Game files" -> "Game setup" (translations added; a saved "tab": "Game files" is harmless).
 - Skip intro videos moved from Display > Start-up to Game setup > Game, under Shader cache (007's place); Display ends
   (Achievement pop-ups moved there too, after Skip intro; Display > Overlays now has only the FPS counter.)
-- V-sync: Enabled | Disabled selector, default Disabled (was a switch, default on). Saved "on" / "off"; an old
+- V-sync: Disabled | Enabled selector, default Disabled (was a switch, default on). Saved "on" / "off"; an old
   true / false resets to Disabled once.
   at Frame rate. Launcher window 800 tall (was 720) so Display doesn't scroll.
 

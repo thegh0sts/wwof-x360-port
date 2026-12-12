@@ -239,9 +239,9 @@ ANISOTROPY = {TEXTURE_FILTERING[1]: 4, TEXTURE_FILTERING[2]: 8, TEXTURE_FILTERIN
 # no game wait (frame_pacing.cpp, from Bourne); Uncapped neither (ran without problems in a first test, 3 Dec 2026).
 FPS = ["30", "60 (original)", "90", "120", "Uncapped"]
 FPS_RATE = {FPS[0]: 30, FPS[1]: 60, FPS[2]: 90, FPS[3]: 120, FPS[4]: 0}
-# V-sync, an Enabled | Disabled selector (user, 12 Dec; a switch until then, on by default). Saved as "on" / "off":
+# V-sync, a Disabled | Enabled selector (user, 12 Dec; a switch until then, on by default). Saved as "on" / "off":
 # an older settings file's true / false isn't one of them, so it starts at the new default, Disabled.
-VSYNC = ["on", "off"]
+VSYNC = ["off", "on"]
 FPS_COUNTER = ["Off", "FPS", "Detailed (frame times, GPU, CPU, memory)"]
 # Input device (Controls tab; back in the launcher 6 Dec, user, after mouse look, keyboard prompts and the title
 # menu's hold-to-quit were tested). Auto: a controller, with Xbox or PlayStation prompts to match the one connected.
@@ -1378,7 +1378,7 @@ class SettingsView(tk.Frame):
                            "with a wider view, and the menus and HUD spread to the edges.")
         outputs = ratio_resolutions(self.s["screen_ratio"])
         self._choice(box, row + 2, "resolution", "Output resolution", outputs, resolution_labels(outputs))
-        self._choice(box, row + 3, "vsync", "V-sync", VSYNC, ["Enabled", "Disabled"])
+        self._choice(box, row + 3, "vsync", "V-sync", VSYNC, ["Disabled", "Enabled"])
         note(box, row + 4, "Off can smooth heavy scenes, with some tearing.")
         row += 5
         # Overlays here and Picture in the right column (user, 11 Dec 20:47: swapped).
