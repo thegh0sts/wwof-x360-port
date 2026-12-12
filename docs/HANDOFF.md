@@ -6,7 +6,7 @@ Blood Stone ports. Project name `wwof`. Folder `%USERPROFILE%\source\repos\wwof`
 **This file is how work resumes after a context reset:** update it (here and the project copy `wwof/HANDOFF.md`)
 whenever something is found, decided or changed, not only at the end of a session, and keep "Resume here" current.
 
-## Resume here (updated 2026-12-06 07:40)
+## Resume here (updated 2026-12-12)
 
 ### Black main menu: FIXED by SDK `0041-invalidate-physical-commit.patch` (user 07:34: 0 black of 10, no STALE pages)
 
@@ -30,6 +30,19 @@ commit can be processed after the resolve and the fresh resolve image is dropped
 Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native `0309-commit-not-exact-write.patch`
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
+
+### Curve sensitivity, motion blur, translations (12 Dec, user picked from "what other features"; commit 1879bdd)
+- **Curve sensitivity (%)**, Input tab, keyboard-and-mouse group only (hidden for controllers): writes `mouse_curve_range` =
+  round(400*100/%) (25-300%; 100% = 400, the old fixed value). Controller devices always write 400.
+- **Motion blur** (`--motion_blur`, default on), Graphics tab toggle. `src/skip_intro.cpp` `PatchMotionBlur` (in the
+  `luaU_undump` hook) swaps the CALL of `Application:set_post_processor_effect("motion_blur_apply","default")` for
+  MOVE 1 1 (0x00800040) in Setup.lua (main pc 359) and MenuSetup.lua (pc 238), matched by the exact 5 words before it
+  (instructions aren't 4-byte aligned in the files: scan byte by byte). Log: "motion_blur: off". Takes effect when a
+  level's setup script runs. NOT TESTED in game yet.
+- **Depth of field: not possible yet.** `CoreDOFManager` is in `quick.bundle`, which isn't unpacked. Unpack it first.
+- **Translations**: 47 newer launcher strings got de/fr/es/it (`TEXT.update` at the end of `launcher_text.py`; 10 taken
+  from 007/Bourne, rest written here). Bourne's tuples have a 5th (Russian) entry: take the first 4.
+- To test: `cmake --build` only (no SDK change). Launch with motion blur off and look for "motion_blur: off".
 
 ### Garbage behind menus / videos, QUIT on the death menu (12 Dec 14:00-14:09, user)
 
