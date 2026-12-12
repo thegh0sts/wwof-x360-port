@@ -1335,19 +1335,21 @@ class SettingsView(tk.Frame):
         self._toggle(right, 3, "skip_intro", "Skip intro videos")
         note(right, 4, "Skips the Universal, Warner Bros., Top Cow and GRIN logos when the game starts. The short "
                        "legal screen still shows while the game loads.")
-        setting_name(right, 5, "Game settings file (wwof.toml)")
-        self._button_stack(right, 5, [(tr("Use the launcher's settings"), self.use_launcher_settings)])
-        note(right, 6, "A setting changed in wwof.toml or in the game's debug menu is kept until you change it here; "
+        # Achievement pop-ups here since 12 Dec (user; was Display > Overlays).
+        self._toggle(right, 5, "hide_achievements", "Achievement pop-ups", invert=True)
+        setting_name(right, 6, "Game settings file (wwof.toml)")
+        self._button_stack(right, 6, [(tr("Use the launcher's settings"), self.use_launcher_settings)])
+        note(right, 7, "A setting changed in wwof.toml or in the game's debug menu is kept until you change it here; "
                        "the setting shows a note while it is. This puts all of the launcher's settings back into it "
                        "at the next Play.")
         # Check for updates in a section of its own, under Game, with the version it would replace.
-        self._subheading(right, 7, "Updates")
+        self._subheading(right, 8, "Updates")
         tk.Label(right, text=tr("Launcher {version}", version=VERSION).upper(), font=("Segoe UI", 8, "bold"), fg=FG,
-                 bg=PANEL).grid(row=8, column=0, sticky="e", padx=(0, 14), pady=4)
-        self._button_stack(right, 8, [(tr("Check for updates"), lambda: self.check_updates(manual=True))])
+                 bg=PANEL).grid(row=9, column=0, sticky="e", padx=(0, 14), pady=4)
+        self._button_stack(right, 9, [(tr("Check for updates"), lambda: self.check_updates(manual=True))])
         # An update's details: the new version, Download and update, What's new; the header's notice opens this tab.
         self.update_row = tk.Frame(right, bg=PANEL)
-        self.update_row.grid(row=9, column=1, sticky="ew", pady=(2, 0))
+        self.update_row.grid(row=10, column=1, sticky="ew", pady=(2, 0))
 
         box = self._page("Display")
         right = box.right
@@ -1379,7 +1381,6 @@ class SettingsView(tk.Frame):
         # Overlays here and Picture in the right column (user, 11 Dec 20:47: swapped).
         self._subheading(box, row, "Overlays")
         self._choice(box, row + 1, "fps_counter", "FPS counter", FPS_COUNTER, ["Off", "FPS", "Detailed"])
-        self._toggle(box, row + 2, "hide_achievements", "Achievement pop-ups", invert=True)
         # Picture at the top of the right column, then Frame rate (user, 11 Dec 20:49).
         self._subheading(right, 0, "Picture")
         scales = render_scales(self.s["resolution"])

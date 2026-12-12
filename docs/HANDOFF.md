@@ -34,6 +34,7 @@ black, look at what its background samples (draw trace while paused).
 ### Launcher: "Game setup" tab, Skip intro moved, window 800 tall (12 Dec, user)
 - First tab renamed "Game files" -> "Game setup" (translations added; a saved "tab": "Game files" is harmless).
 - Skip intro videos moved from Display > Start-up to Game setup > Game, under Shader cache (007's place); Display ends
+  (Achievement pop-ups moved there too, after Skip intro; Display > Overlays now has only the FPS counter.)
   at Frame rate. Launcher window 800 tall (was 720) so Display doesn't scroll.
 
 ### Curve sensitivity, motion blur, translations (12 Dec, user picked from "what other features"; commit 1879bdd)
