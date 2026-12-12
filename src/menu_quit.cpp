@@ -80,7 +80,16 @@ local wwof_has_pcall = pcall ~= nil
 pcall = pcall or function(f, ...) return true, f(...) end
 local rawget = rawget or function(t, k) return t[k] end
 local tostring = tostring or function(v) return v == nil and "nil" or "?" end
-local type = type or (wwof_G and wwof_G.type)
+-- type isn't in the list above either: tell tables, functions and strings apart by tostring (no __tostring on the
+-- menu node names: they log as "table: ...").
+local type = type or (wwof_G and wwof_G.type) or function(v)
+	if v == nil then return "nil" end
+	local s = tostring(v)
+	if v == s then return "string" end
+	if string and string.sub(s, 1, 6) == "table:" then return "table" end
+	if string and (string.sub(s, 1, 9) == "function:" or string.sub(s, 1, 8) == "builtin:") then return "function" end
+	return "other"
+end
 local table = table or (wwof_G and wwof_G.table) or { concat = function(t, sep)
 	local s = ""
 	for i = 1, #t do s = s .. (i > 1 and sep or "") .. t[i] end
@@ -108,12 +117,17 @@ local function wwof_is_title_name(n)
 	if ok then return s == "start_menu" or s == "first_start_menu" end
 	return false
 end
--- The node's name as text, if it has one: a string, or an object with :s() (Diesel's Idstring). nil otherwise.
+-- The node's name as text, if it has one: a string, or an object with an s method (Diesel's Idstring). nil
+-- otherwise. Looked up before calling: pcall here may be the fallback that doesn't catch errors (12 Dec 14:31: "attempt
+-- to call method 's' (a nil value)" closed the game).
 local function wwof_name_text(n)
-	if type and type(n) == "string" then return n end
-	if not pcall then return nil end
-	local ok, s = pcall(function() return n:s() end)
-	if ok and type and type(s) == "string" then return s end
+	if not type then return nil end
+	if type(n) == "string" then return n end
+	if type(n) ~= "table" then return nil end
+	local s = n.s
+	if type(s) ~= "function" then return nil end
+	local text = s(n)
+	if type(text) == "string" then return text end
 	return nil
 end
 
@@ -127,15 +141,13 @@ local function wwof_log_name(u, n)
 	wwof_named_count = wwof_named_count + 1
 	local parts = {}
 	local each = pairs or (wwof_G and wwof_G.pairs)
-	if each and type and type(n) == "table" and pcall then
-		pcall(function()
-			local count = 0
-			for k, v in each(n) do
-				count = count + 1
-				if count > 8 then break end
-				parts[#parts + 1] = tostring(k) .. "=" .. tostring(v)
-			end
-		end)
+	if each and type and type(n) == "table" then
+		local count = 0
+		for k, v in each(n) do
+			count = count + 1
+			if count > 8 then break end
+			parts[#parts + 1] = tostring(k) .. "=" .. tostring(v)
+		end
 	end
 	wwof_say("menu node name " .. tostring(n) .. " text " .. tostring(wwof_name_text(n)) .. " fields " ..
 		(#parts > 0 and table.concat(parts, " ") or "-"))
