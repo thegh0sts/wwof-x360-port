@@ -31,7 +31,7 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
-### Launcher: "Game setup" tab, Skip intro moved, window 800 tall (12 Dec, user)
+### Launcher: "Game setup" tab, Skip intro moved (12 Dec, user)
 - First tab renamed "Game files" -> "Game setup" (translations added; a saved "tab": "Game files" is harmless).
 - Skip intro videos moved from Display > Start-up to Game setup > Game, under Shader cache (007's place); Display ends
   (Achievement pop-ups moved there too, after Skip intro; Display > Overlays now has only the FPS counter.)
@@ -39,7 +39,7 @@ black, look at what its background samples (draw trace while paused).
   true / false resets to Disabled once.
 - Skip intro videos and Achievement pop-ups: Disabled | Enabled selectors too (OFF_ON; hide_achievements "on" =
   pop-ups Disabled). Old true / false values carried over by load_settings.
-  at Frame rate. Launcher window 800 tall (was 720) so Display doesn't scroll.
+  at Frame rate. (Window 800 tall briefly; user reverted it to 720.)
 
 ### Curve sensitivity, motion blur, translations (12 Dec, user picked from "what other features"; commit 1879bdd)
 - **Curve sensitivity (%)**, Input tab, keyboard-and-mouse group only (hidden for controllers): writes `mouse_curve_range` =
