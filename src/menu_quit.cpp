@@ -149,7 +149,9 @@ local function wwof_log_name(u, n)
 			parts[#parts + 1] = tostring(k) .. "=" .. tostring(v)
 		end
 	end
-	wwof_say("menu node name " .. tostring(n) .. " text " .. tostring(wwof_name_text(n)) .. " fields " ..
+	local profile = (type and type(n) == "table") and rawget(n, "profile_info") or nil
+	wwof_say("menu node name " .. tostring(n) .. " text " .. tostring(wwof_name_text(n)) .. " profile_info [" ..
+		tostring(profile) .. "] fields " ..
 		(#parts > 0 and table.concat(parts, " ") or "-"))
 end
 
@@ -161,6 +163,17 @@ local function wwof_on_title()
 	if u then wwof_log_name(u, n) end
 	local text = wwof_name_text(n)
 	if text then return text == "start_menu" or text == "first_start_menu" end
+	-- The "name" is the node's parameter table (log 12 Dec 14:36: type, open_callback, main_string_rotation ...). In
+	-- data\menu\menues.xmb the two title nodes (first_start_menu, start_menu) have profile_info="true" and the death
+	-- menu (also back_allowed="false") hasn't: QUIT showed on the death menu and holding B closed the game there.
+	if type and type(n) == "table" then
+		local profile = rawget(n, "profile_info")
+		if profile ~= nil then
+			if not (profile == true or profile == "true") then return false end
+		else
+			return false
+		end
+	end
 	-- The title menu's _name isn't a plain string (log 6 Dec 09:02: "table: ...", while Options' is "options"), so
 	-- it's told by its back rule instead: in data\menu\menues.xmb only first_start_menu, start_menu and death_menu
 	-- don't allow back, and death_menu (in a level) has a string name.

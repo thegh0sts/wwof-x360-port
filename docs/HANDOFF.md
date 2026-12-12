@@ -46,7 +46,13 @@ black, look at what its background samples (draw trace while paused).
 3. QUIT GAME (HOLD) showed on the death menu: its node name isn't the string "death_menu" either. menu_quit's Lua now
    reads a name through :s() (Idstring) when it isn't a string (start_menu / first_start_menu = title) and logs each new
    node's name ("wwof: menu node name ... text ... fields ...", first 8) to find what tells death_menu apart if :s()
-   isn't there. Lua parses (checked with liblua 5.4 in the cloud).
+   isn't there. Lua parses (checked with liblua 5.4 in the cloud). 14:31: crashed ("attempt to call method 's'": pcall is the
+   non-catching fallback); fixed (look up s first, type fallback via tostring). 14:36 log: the "_name" is the node's
+   parameter table (keys type, open_callback, snake_offset, deactivate_callback, selection_text,
+   main_string_rotation (50 on the second node), video, rotation), and holding B on that node (the death menu) quit
+   the game. menues.xmb: first_start_menu / start_menu have profile_info="true", death_menu (back_allowed="false",
+   main_string_rotation="50") hasn't. Title now = back not allowed and params.profile_info == true/"true"; the log line
+   prints profile_info.
 
 ### Aiming zoom (12 Dec 10:38, user): `--aim_zoom` in `src/fov.cpp` (default 1.0)
 
