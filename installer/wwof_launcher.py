@@ -239,6 +239,9 @@ ANISOTROPY = {TEXTURE_FILTERING[1]: 4, TEXTURE_FILTERING[2]: 8, TEXTURE_FILTERIN
 # no game wait (frame_pacing.cpp, from Bourne); Uncapped neither (ran without problems in a first test, 3 Dec 2026).
 FPS = ["30", "60 (original)", "90", "120", "Uncapped"]
 FPS_RATE = {FPS[0]: 30, FPS[1]: 60, FPS[2]: 90, FPS[3]: 120, FPS[4]: 0}
+# V-sync, an Enabled | Disabled selector (user, 12 Dec; a switch until then, on by default). Saved as "on" / "off":
+# an older settings file's true / false isn't one of them, so it starts at the new default, Disabled.
+VSYNC = ["on", "off"]
 FPS_COUNTER = ["Off", "FPS", "Detailed (frame times, GPU, CPU, memory)"]
 # Input device (Controls tab; back in the launcher 6 Dec, user, after mouse look, keyboard prompts and the title
 # menu's hold-to-quit were tested). Auto: a controller, with Xbox or PlayStation prompts to match the one connected.
@@ -302,7 +305,7 @@ DEFAULTS = {
     # the game draws it.
     "brightness": 100,
     "fps": FPS[1],
-    "vsync": True,
+    "vsync": "off",
     "fps_counter": "Off",
     "hide_achievements": False,
     "skip_intro": False,  # src/skip_intro.cpp: the four logo videos at start-up (11 Dec)
@@ -396,7 +399,7 @@ def load_settings():
                         ("texture_filtering", TEXTURE_FILTERING), ("fps", FPS), ("fps_counter", FPS_COUNTER),
                         ("render_threads", RENDER_THREADS),
                         ("audio_buffer", AUDIO_BUFFER), ("speakers", SPEAKERS), ("input_device", INPUT_DEVICES),
-                        ("display_mode", DISPLAY_MODES), ("fov", FOV_SCALES),
+                        ("display_mode", DISPLAY_MODES), ("fov", FOV_SCALES), ("vsync", VSYNC),
                         ("aim_zoom", AIM_ZOOMS)):
         if s.get(key) not in values:
             s[key] = DEFAULTS[key]
@@ -757,7 +760,7 @@ def game_cvars(s, screen=None) -> dict:
     # Frame rate (src/frame_rate.cpp) and the runtime's V-sync (the presenter waiting for the screen's refresh).
     c["frame_rate"] = FPS_RATE.get(s.get("fps"), 60)
     c["vsync_interval"] = -1  # by hand only: an older launcher's value would otherwise outrank frame_rate
-    c["vsync"] = bool(s.get("vsync", True))
+    c["vsync"] = s.get("vsync") == "on"
     counter = s.get("fps_counter", "Off")
     c["show_fps"] = counter != "Off"
     c["show_fps_detail"] = counter.startswith("Detailed")
@@ -1375,7 +1378,7 @@ class SettingsView(tk.Frame):
                            "with a wider view, and the menus and HUD spread to the edges.")
         outputs = ratio_resolutions(self.s["screen_ratio"])
         self._choice(box, row + 2, "resolution", "Output resolution", outputs, resolution_labels(outputs))
-        self._toggle(box, row + 3, "vsync", "V-sync")
+        self._choice(box, row + 3, "vsync", "V-sync", VSYNC, ["Enabled", "Disabled"])
         note(box, row + 4, "Off can smooth heavy scenes, with some tearing.")
         row += 5
         # Overlays here and Picture in the right column (user, 11 Dec 20:47: swapped).
