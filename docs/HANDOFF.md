@@ -31,6 +31,23 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Garbage behind menus / videos, QUIT on the death menu (12 Dec 14:00-14:09, user)
+
+1. Attract-mode video (attract_mode.bik, plays when the title idles) sometimes garbage (grey blocks, dashed rows,
+   black bars; same look as act 7's at 21:9, so not ultrawide). Asked for a `--bink_trace=true` run (bink lines).
+2. Death menu (LOAD LAST CHECKPOINT) background garbage (screenshot 14:09). Theory: the background is a resolve of
+   the last frame, drawn for many frames; SDK 0041's commit reports reach MemorySync's OnInvalidated as CPU-written
+   ranges and drop a resolve image older than RESOLVE_KEEP_FRAMES (0309 only covered the exact writes). New native
+   **0311-commit-keeps-resolve.patch**: MemorySync keeps a second list of non-commit ranges (cpu_invalidated_,
+   TakeCpuInvalidated after TakeInvalidated); Renderer drops resolve images only on those. BOTS_GFX_COMMIT_DROPS_RESOLVE=1
+   = old behaviour. Logs "resolve image X (WxH) dropped, resolved N frames ago: ..." (first 16 older than keep frames)
+   and "kept: only a memory commit reached it" (first 8). All native patches apply in order on a clean 67aacb28;
+   memory_sync.cpp / renderer.cpp syntax-checked against the SDK headers. **SDK_BUNDLE wwof9.**
+3. QUIT GAME (HOLD) showed on the death menu: its node name isn't the string "death_menu" either. menu_quit's Lua now
+   reads a name through :s() (Idstring) when it isn't a string (start_menu / first_start_menu = title) and logs each new
+   node's name ("wwof: menu node name ... text ... fields ...", first 8) to find what tells death_menu apart if :s()
+   isn't there. Lua parses (checked with liblua 5.4 in the cloud).
+
 ### Aiming zoom (12 Dec 10:38, user): `--aim_zoom` in `src/fov.cpp` (default 1.0)
 
 Assumption (to confirm in the log): the game zooms by narrowing the camera angle below 45 deg (the camera default and

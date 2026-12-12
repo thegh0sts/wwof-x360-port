@@ -80,6 +80,12 @@ local wwof_has_pcall = pcall ~= nil
 pcall = pcall or function(f, ...) return true, f(...) end
 local rawget = rawget or function(t, k) return t[k] end
 local tostring = tostring or function(v) return v == nil and "nil" or "?" end
+local type = type or (wwof_G and wwof_G.type)
+local table = table or (wwof_G and wwof_G.table) or { concat = function(t, sep)
+	local s = ""
+	for i = 1, #t do s = s .. (i > 1 and sep or "") .. t[i] end
+	return s
+end }
 local wwof_string = string
 local wwof_quit_shown = false
 
@@ -102,11 +108,47 @@ local function wwof_is_title_name(n)
 	if ok then return s == "start_menu" or s == "first_start_menu" end
 	return false
 end
+-- The node's name as text, if it has one: a string, or an object with :s() (Diesel's Idstring). nil otherwise.
+local function wwof_name_text(n)
+	if type and type(n) == "string" then return n end
+	if not pcall then return nil end
+	local ok, s = pcall(function() return n:s() end)
+	if ok and type and type(s) == "string" then return s end
+	return nil
+end
+
+-- Diagnostic (12 Dec: QUIT GAME (HOLD) showed on the death menu, so its name isn't the string "death_menu" either):
+-- what each new menu node's name holds, the first 8 nodes.
+local wwof_named = {}
+local wwof_named_count = 0
+local function wwof_log_name(u, n)
+	if wwof_named_count >= 8 or wwof_named[u] then return end
+	wwof_named[u] = true
+	wwof_named_count = wwof_named_count + 1
+	local parts = {}
+	local each = pairs or (wwof_G and wwof_G.pairs)
+	if each and type and type(n) == "table" and pcall then
+		pcall(function()
+			local count = 0
+			for k, v in each(n) do
+				count = count + 1
+				if count > 8 then break end
+				parts[#parts + 1] = tostring(k) .. "=" .. tostring(v)
+			end
+		end)
+	end
+	wwof_say("menu node name " .. tostring(n) .. " text " .. tostring(wwof_name_text(n)) .. " fields " ..
+		(#parts > 0 and table.concat(parts, " ") or "-"))
+end
+
 local function wwof_on_title()
 	local m = managers and managers.menu
 	local u = m and rawget(m, "_active_unit")
 	local n = u and rawget(u, "_name")
 	if n == nil then return wwof_configured_title end
+	if u then wwof_log_name(u, n) end
+	local text = wwof_name_text(n)
+	if text then return text == "start_menu" or text == "first_start_menu" end
 	-- The title menu's _name isn't a plain string (log 6 Dec 09:02: "table: ...", while Options' is "options"), so
 	-- it's told by its back rule instead: in data\menu\menues.xmb only first_start_menu, start_menu and death_menu
 	-- don't allow back, and death_menu (in a level) has a string name.

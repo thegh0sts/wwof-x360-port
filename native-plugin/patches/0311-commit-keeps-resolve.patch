@@ -1,0 +1,151 @@
+wwof: a physical memory commit doesn't drop a resolve image (12 Dec 2026).
+
+The death menu's background (and the pause menu's, now and then) is a resolve of the last gameplay frame, made when
+the menu opens and drawn for many frames after. SDK own 0041 reports every physical heap commit to the invalidation
+callbacks so pages uploaded while free are uploaded again; MemorySync passed those on as CPU-written ranges, and a
+range reaching a resolve image older than RESOLVE_KEEP_FRAMES dropped it, so the menu drew stale guest memory
+(garbage behind LOAD LAST CHECKPOINT, user 12 Dec 14:09). Commits still invalidate uploads and textures, but only
+CPU-written ranges drop resolve images now. BOTS_GFX_COMMIT_DROPS_RESOLVE=1: the old behaviour. Drops of resolve
+images older than RESOLVE_KEEP_FRAMES are logged (first 16), and keeps owed to this (first 8).
+
+--- a/src/gfx/vk/renderer.h
++++ b/src/gfx/vk/renderer.h
+@@ -62,6 +62,9 @@
+   virtual bool IsCurrent(uint32_t, uint32_t) { return false; }
+   // Physical ranges [first, last] the CPU wrote since the last call (for the renderer's caches).
+   virtual void TakeInvalidated(std::vector<std::pair<uint32_t, uint32_t>>& ranges) = 0;
++  // wwof (patch 0311): of the ranges the last TakeInvalidated returned, the ones that weren't physical memory commits
++  // (SDK own 0041). Empty here: a tracker that doesn't tell them apart drops resolve images on every range.
++  virtual bool TakeCpuInvalidated(std::vector<std::pair<uint32_t, uint32_t>>&) { return false; }
+   // qos (patch 0111, BOTS_GFX_STREAM_DIAG=1): whether the range holds a "hot" page (re-uploaded 3+ frames running).
+   virtual bool StreamDiagHot(uint32_t, uint32_t) { return false; }
+   // qos (patch 0112): a draw's vertex data (may be kept current by hash instead of write protection), and whether a
+@@ -753,6 +756,7 @@
+   std::vector<Image> retired_;  // the current submission's
+   uint64_t frame_ = 0;
+   std::vector<std::pair<uint32_t, uint32_t>> invalidated_;
++  std::vector<std::pair<uint32_t, uint32_t>> cpu_invalidated_;  // wwof (patch 0311)
+   // qos (patch 0110): guest textures by the 64 KB blocks of their ranges, so a CPU write checks the textures on its
+   // blocks instead of every texture kept (thousands: ~5 minutes of them). BOTS_GFX_TEXTURE_INDEX=0: the full scan.
+   static constexpr uint32_t kTextureBlockShift = 16;
+--- a/src/gfx/vk/memory_sync.h
++++ b/src/gfx/vk/memory_sync.h
+@@ -31,6 +31,7 @@
+   bool Request(uint32_t start, uint32_t length) override;
+   bool IsCurrent(uint32_t start, uint32_t length) override;
+   void TakeInvalidated(std::vector<std::pair<uint32_t, uint32_t>>& ranges) override;
++  bool TakeCpuInvalidated(std::vector<std::pair<uint32_t, uint32_t>>& ranges) override;  // wwof (patch 0311)
+   bool StreamDiagHot(uint32_t start, uint32_t length) override;  // qos (patch 0111)
+   bool RequestVertex(uint32_t start, uint32_t length) override;  // qos (patch 0112)
+   bool Unwatched(uint32_t start, uint32_t length) override;
+@@ -80,6 +81,8 @@
+   GlobalWatchHandle watch_ = nullptr;
+   std::mutex mutex_;
+   std::vector<std::pair<uint32_t, uint32_t>> invalidated_;
++  // wwof (patch 0311): the same, without physical memory commits (SDK own 0041); taken together with invalidated_.
++  std::vector<std::pair<uint32_t, uint32_t>> cpu_invalidated_, cpu_taken_;
+   // qos (patch 0110): set under mutex_ when invalidated_ gains a range, so TakeInvalidated skips the lock when it's
+   // empty (every draw asks; most find nothing).
+   std::atomic<bool> pending_{false};
+--- a/src/gfx/vk/memory_sync.cpp
++++ b/src/gfx/vk/memory_sync.cpp
+@@ -194,6 +194,14 @@
+   } else {
+     self->invalidated_.emplace_back(address_first, address_last);
+   }
++  // wwof (patch 0311): a commit isn't a CPU write; it re-uploads the pages (above) but keeps resolve images.
++  if (!rex::memory::Memory::InCommitInvalidation()) {
++    if (!self->cpu_invalidated_.empty() && self->cpu_invalidated_.back().second + 1 == address_first) {
++      self->cpu_invalidated_.back().second = address_last;
++    } else {
++      self->cpu_invalidated_.emplace_back(address_first, address_last);
++    }
++  }
+   self->pending_.store(true, std::memory_order_release);
+ }
+ 
+@@ -203,6 +211,15 @@
+   pending_.store(false, std::memory_order_relaxed);
+   ranges.swap(invalidated_);
+   invalidated_.clear();
++  cpu_taken_.swap(cpu_invalidated_);  // wwof (patch 0311): handed out by the TakeCpuInvalidated right after this
++  cpu_invalidated_.clear();
++}
++
++bool MemorySync::TakeCpuInvalidated(std::vector<std::pair<uint32_t, uint32_t>>& ranges) {
++  std::lock_guard lock(mutex_);
++  ranges.swap(cpu_taken_);
++  cpu_taken_.clear();
++  return true;
+ }
+ 
+ // qos (patch 0112) -------------------------------------------------------------------------------------------------
+--- a/src/gfx/vk/renderer.cpp
++++ b/src/gfx/vk/renderer.cpp
+@@ -622,6 +622,9 @@
+   if (!tracker_) return;
+   invalidated_.clear();
+   tracker_->TakeInvalidated(invalidated_);
++  // wwof (patch 0311): the ranges that weren't commits, for the resolve images below.
++  cpu_invalidated_.clear();
++  const bool cpu_known = tracker_->TakeCpuInvalidated(cpu_invalidated_);
+   if (invalidated_.empty()) return;
+   stats_.invalidations += invalidated_.size();
+   // qos (patch 0110): timed with BOTS_DRAW_PROFILE=1.
+@@ -707,6 +710,25 @@
+     }
+     return false;
+   };
++  // wwof (patch 0311): death / pause menu backgrounds drawn from stale guest memory now and then (user 12 Dec 14:09,
++  // garbage behind LOAD LAST CHECKPOINT): a physical memory commit (SDK own 0041) reported like a CPU write could reach
++  // a resolve image older than RESOLVE_KEEP_FRAMES (a menu background resolved when the menu opened) and drop it.
++  // A commit is fresh memory the game hasn't written, not new contents for the image: only CPU-written ranges drop
++  // resolve images now. BOTS_GFX_COMMIT_DROPS_RESOLVE=1: commits drop them too (before this patch). The first 16
++  // drops of images older than RESOLVE_KEEP_FRAMES are logged.
++  static const bool commit_drops = [] {
++    const char* v = std::getenv("BOTS_GFX_COMMIT_DROPS_RESOLVE");
++    return v && *v == '1';
++  }();
++  const bool cpu_only = cpu_known && !commit_drops;
++  auto overlaps_cpu = [&](uint32_t start, uint32_t end) {
++    if (start >= end) return false;
++    for (const auto& [first, last] : cpu_invalidated_) {
++      if (start <= last && end > first) return true;
++    }
++    return false;
++  };
++  static uint64_t drop_logged = 0;
+   static uint64_t kept_logged = 0;
+   for (auto* map : {&texture_at_, &depth_texture_at_}) {
+     for (auto it = map->begin(); it != map->end();) {
+@@ -714,7 +736,12 @@
+       // Close enough: pages, not texels. Guest texels: the host image is render-scaled.
+       const uint64_t bytes = uint64_t(double(image.width) * image.height * 4 / (double(scale_) * scale_));
+       const uint32_t end = uint32_t(std::min<uint64_t>(it->first + bytes, UINT32_MAX));
+-      bool drop = overlaps_any(it->first, end);
++      bool drop = cpu_only ? overlaps_cpu(it->first, end) : overlaps_any(it->first, end);
++      if (!drop && cpu_only && overlaps_any(it->first, end) && kept_logged < 8) {
++        ++kept_logged;
++        REXLOG_INFO("gfx native: resolve image {:08X} ({}x{}) kept: only a memory commit reached it", it->first,
++                    image.width, image.height);
++      }
+       if (drop && resolve_exact && !overlaps_exact(it->first, end)) {
+         const auto rf = resolve_frame_.find(it->first);
+         if (rf != resolve_frame_.end() && frame_ - rf->second <= keep_frames) {
+@@ -727,6 +754,16 @@
+         }
+       }
+       if (drop) {
++        if (drop_logged < 16) {
++          const auto rf = resolve_frame_.find(it->first);
++          const uint64_t age = rf != resolve_frame_.end() ? frame_ - rf->second : ~uint64_t(0);
++          if (age > keep_frames) {
++            ++drop_logged;
++            REXLOG_INFO("gfx native: resolve image {:08X} ({}x{}) dropped, resolved {} frames ago: {}", it->first,
++                        image.width, image.height, age, overlaps_exact(it->first, end) ? "a CPU write to its pages"
++                                                                                    : "a CPU write nearby (widened)");
++          }
++        }
+         it = map->erase(it);
+         BumpTextureMemo();
+       } else {
