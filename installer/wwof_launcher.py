@@ -309,12 +309,16 @@ DEFAULTS = {
     "fov": "1.0",         # src/fov.cpp: field of view multiplier, a FOV_SCALES value
     "aim_zoom": "1.0",    # src/fov.cpp: aiming zoom kept, an AIM_ZOOMS value
     "full_res_lighting": False,  # src/frame_rate.cpp: 3D image and lighting at 1280x720, not 1120x640 (11 Dec)
+    "motion_blur": True,  # src/skip_intro.cpp: off keeps the level setup from switching the blur effect on (12 Dec)
     "language": "English",
     "deadzone": 0,
     "vibration": True,
     "input_device": "Auto",
     # Keyboard and mouse: mouse look speed in % (mnk_sensitivity 1.0 = 100: mouse_look_scale 0.03 degrees a count).
     "mouse_sensitivity": 100,
+    # Keyboard and mouse: how fast the mouse bends a curved bullet, in % (src/mouse_look.cpp mouse_curve_range: 400
+    # counts for the full bend at 100; user 12 Dec).
+    "curve_sensitivity": 100,
     "mouse_invert": False,
     "close_on_play": True,
     # Renderer status lines every 10 s instead of every minute (BOTS_GFX_STATS_FRAMES, native 0122).
@@ -401,6 +405,7 @@ def load_settings():
     s["render_scale"] = matching_scale(s["resolution"], s.get("render_scale") or SCALES[0])
     s["screen_ratio"] = RATIOS[1] if is_ultrawide(s["resolution"]) else RATIOS[0]  # follows the saved output
     for key, lo, hi in (("brightness", 50, 200), ("deadzone", 0, 40), ("mouse_sensitivity", 10, 300),
+                        ("curve_sensitivity", 25, 300),
                         ("monitor", 0, 16)):
         try:
             s[key] = min(hi, max(lo, int(s[key])))
@@ -764,6 +769,7 @@ def game_cvars(s, screen=None) -> dict:
     c["fov_scale"] = float(s.get("fov", "1.0"))
     c["aim_zoom"] = float(s.get("aim_zoom", "1.0"))
     c["full_res_lighting"] = bool(s.get("full_res_lighting"))
+    c["motion_blur"] = bool(s.get("motion_blur", True))
     c["brightness"] = int(s.get("brightness", 100)) / 100  # the native renderer's last pass
     # FSR / CAS need FidelityFX, which only the Windows SDK has (tools/build_sdk.sh leaves it out on Linux).
     c["present_effect"] = UPSCALING_EFFECT.get(s.get("upscaling"), "bilinear") if IS_WINDOWS else "bilinear"
@@ -781,6 +787,7 @@ def game_cvars(s, screen=None) -> dict:
     c["mnk_mouse"] = kbm
     c["mnk_sensitivity"] = int(s.get("mouse_sensitivity", 100)) / 100 if kbm else 1.0
     c["mouse_invert"] = bool(s.get("mouse_invert")) and kbm
+    c["mouse_curve_range"] = round(400.0 * 100 / max(25, int(s.get("curve_sensitivity", 100)))) if kbm else 400
     return c
 
 
@@ -904,6 +911,7 @@ LAUNCHER_CVARS = {
     "fov": ("fov_scale",),
     "aim_zoom": ("aim_zoom",),
     "full_res_lighting": ("full_res_lighting",),
+    "motion_blur": ("motion_blur",),
     "brightness": ("brightness",),
     "upscaling": ("present_effect",),
     "language": ("user_language",),
@@ -913,9 +921,10 @@ LAUNCHER_CVARS = {
     "background_mute": ("background_mute",),
     "deadzone": ("left_stick_deadzone_percentage", "right_stick_deadzone_percentage"),
     "vibration": ("vibration",),
-    "input_device": ("pad_prompts", "mnk_mode", "mnk_mouse", "mnk_sensitivity", "mouse_invert"),
+    "input_device": ("pad_prompts", "mnk_mode", "mnk_mouse", "mnk_sensitivity", "mouse_invert", "mouse_curve_range"),
     "mouse_sensitivity": ("mnk_sensitivity",),
     "mouse_invert": ("mouse_invert",),
+    "curve_sensitivity": ("mouse_curve_range",),
 }
 # Launcher settings touched since the last Play (module level: kept when the window is drawn again in another
 # language), and whether "Use the launcher's settings" asked for all of them to be written at the next Play.
@@ -1410,6 +1419,9 @@ class SettingsView(tk.Frame):
         self._toggle(box, 5, "full_res_lighting", "Full-resolution lighting")
         note(box, 6, "The game draws its 3D scene and lighting at 1120x640 and stretches it to 720p. On: the full "
                      "1280x720 (sharper, a little slower), multiplied by the render resolution as before.")
+        self._toggle(box, 7, "motion_blur", "Motion blur")
+        note(box, 8, "The game's blur on fast movement. Off for a sharper picture while things move. Depth of "
+                     "field isn't adjustable yet.")
         self._subheading(right, 0, "Performance")
         self._choice(right, 1, "render_threads", "Render threads", RENDER_THREADS, ["Auto", "1", "2", "3", "4"])
         note(right, 2, tr("2 records the drawing on a second thread: faster in busy scenes. 3 also copies textures on "
@@ -1468,8 +1480,12 @@ class SettingsView(tk.Frame):
         self._slider(kbm, 1, "mouse_sensitivity", "Mouse sensitivity (%)", 10, 300, 5)
         note(kbm, 2, "How fast the camera turns with the mouse. 100 is the default.")
         self._toggle(kbm, 3, "mouse_invert", "Invert mouse up/down")
-        remark(kbm, 4, KBM_KEYS)
-        remark(kbm, 5, "The prompts show your keys, or a controller's buttons while you use one. Hold the back key "
+        # Curving a bullet with the mouse (user, 12 Dec): keyboard and mouse only, like the rest of this group.
+        self._slider(kbm, 4, "curve_sensitivity", "Curve sensitivity (%)", 25, 300, 5)
+        note(kbm, 5, "How far the mouse bends a curved bullet while you hold Shift: higher bends it with less "
+                     "movement. 100 is the default.")
+        remark(kbm, 6, KBM_KEYS)
+        remark(kbm, 7, "The prompts show your keys, or a controller's buttons while you use one. Hold the back key "
                        "(E) on the title menu to quit.")
         self.vars["input_device"].trace_add("write", lambda *_: self._input_device_changed())
         self._input_device_changed()

@@ -28,6 +28,8 @@
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
 
+REXCVAR_DEFINE_BOOL(motion_blur, true, "Video",
+                    "The game's motion blur (off: Setup.lua / MenuSetup.lua never switch its post effect on)");
 REXCVAR_DEFINE_BOOL(skip_intro, false, "UI",
                     "Skip the logo videos at start-up (Universal, WBIE, Top Cow, GRIN); the legal screen stays");
 
@@ -81,10 +83,43 @@ void PatchChunk(uint32_t zio) {
   REXLOG_WARN("skip_intro: {} doesn't have the expected intro list; the logo videos play", kScriptName);
 }
 
+// Motion blur (--motion_blur=false, 12 Dec): the level setup scripts switch the game's motion blur post effect on with
+//   Application:set_post_processor_effect("motion_blur_apply", "default")
+// (data\lib\setups\Setup.lua main/0 355-359, MenuSetup.lua main/? 234-238; MainMenuManager turns it off with ""
+// for its menus). With the switch off, that call's CALL becomes MOVE 1 1 (does nothing; r1 is loaded again by the
+// next instruction), so the effect stays off. Matched by the five exact instruction words of each script.
+struct CallPatch {
+  const char* script;
+  uint32_t words[5];  // GETGLOBAL 1 'Application'; SELF 1 1 'set_post_processor_effect'; LOADK 3, 4; CALL 1 4 1
+};
+constexpr CallPatch kMotionBlurCalls[] = {
+    {"Setup.lua", {0x00178045, 0x00e3804b, 0x0023c0c1, 0x000e8101, 0x0200405c}},
+    {"MenuSetup.lua", {0x00098045, 0x00d6404b, 0x001680c1, 0x0016c101, 0x0200405c}},
+};
+constexpr uint32_t kMoveNothing = 0x00800040;  // MOVE 1 1
+
+void PatchMotionBlur(uint32_t zio) {
+  const uint32_t n = Load32(zio), p = Load32(zio + 4);
+  if (!n || !p || n > 1u << 20) return;
+  uint8_t* data = Mem()->TranslateVirtual<uint8_t*>(p);
+  for (const CallPatch& patch : kMotionBlurCalls) {
+    if (!Contains(data, n, patch.script)) continue;
+    for (uint32_t i = 0; i + 20 <= n; ++i) {  // instructions aren't 4-byte aligned in the file
+      bool match = true;
+      for (uint32_t w = 0; w < 5 && match; ++w) match = ReadBE(data + i + w * 4) == patch.words[w];
+      if (!match) continue;
+      WriteBE(data + i + 16, kMoveNothing);
+      REXLOG_INFO("motion_blur: off ({} doesn't switch the motion blur effect on)", patch.script);
+      return;
+    }
+  }
+}
+
 }  // namespace
 
 // luaU_undump(lua_State* r3, ZIO* r4, Mbuffer* r5, const char* name r6): loads a compiled chunk.
 REX_HOOK_RAW(sub_826AC888) {
   if (REXCVAR_GET(skip_intro)) PatchChunk(ctx.r4.u32);
+  if (!REXCVAR_GET(motion_blur)) PatchMotionBlur(ctx.r4.u32);
   __imp__sub_826AC888(ctx, base);
 }
