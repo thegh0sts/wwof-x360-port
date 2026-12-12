@@ -48,7 +48,7 @@ UPDATE_ASSET = "WantedWeaponsOfFate.exe" if IS_WINDOWS else "WantedWeaponsOfFate
 SETTINGS_PATH = LAUNCHER_HOME / "settings.json"
 PANEL = "#1d160d"  # the card the settings sit on (wwof_installer.PANEL)
 
-TABS = ("Game files", "Display", "Graphics", "Audio", "Controls", "Saves", "Achievements", "Credits")
+TABS = ("Game setup", "Display", "Graphics", "Audio", "Controls", "Saves", "Achievements", "Credits")
 # The Credits tab: (name, what it gave the port, website or None). Names aren't translated; the texts are.
 CREDITS = [
     ("ReXGlue SDK", "The recompiler and runtime that turn the Xbox 360 game into a PC program, built from the Xenia "
@@ -549,7 +549,7 @@ def user_data_dir(info) -> Path:
 
 
 def install_summary(s, info) -> str:
-    """The Game files tab's line under the install's folder: which disc it was installed from and the game's language
+    """The Game setup tab's line under the install's folder: which disc it was installed from and the game's language
     (user, 4 Dec: helps with bug reports now that there are several discs). Empty for an unknown disc."""
     edition = install_edition(info)
     if not edition:
@@ -1250,10 +1250,10 @@ class SettingsView(tk.Frame):
                             text=tr("Launcher language"), font=("Segoe UI", 9), fill=DIM, anchor="e")
             self.head_top = 18 + group.winfo_reqheight() + 12
         # PLAY in the space at the right (007's layout; in the footer until then), the update notice just above it
-        # (its details on the Game files tab), the launcher's version under it.
+        # (its details on the Game setup tab), the launcher's version under it.
         self.update_item = head.text_right(36, self.head_top, text="", font=("Segoe UI", 8, "bold"),
                                            fill=ACCENT_HOVER)
-        head.tag_bind(self.update_item, "<Button-1>", lambda _e: self.show_tab("Game files"))
+        head.tag_bind(self.update_item, "<Button-1>", lambda _e: self.show_tab("Game setup"))
         head.tag_bind(self.update_item, "<Enter>", lambda _e: head.configure(cursor="hand2"))
         head.tag_bind(self.update_item, "<Leave>", lambda _e: head.configure(cursor=""))
         # Sized to the text (padx), not a fixed width: the translations are longer.
@@ -1307,7 +1307,7 @@ class SettingsView(tk.Frame):
 
         # The tabs in two columns of groups (007's layout, user 6 Dec): each page's box is its left column, box.right
         # its right one; a note describes the row above it in the page's bottom line (compact boxes, note()).
-        box = self._page("Game files")
+        box = self._page("Game setup")  # "Game files" until 12 Dec (user renamed it)
         right = box.right
         self._subheading(box, 0, "Install")
         setting_name(box, 1, "Install location")
@@ -1331,19 +1331,23 @@ class SettingsView(tk.Frame):
         self._button_stack(right, 1, [(tr("Clear and rebuild"), self.clear_shader_cache)])
         note(right, 2, "The renderer's pipelines, kept so later starts are quicker. Clearing makes the next start "
                        "build them again (a little slower at first).")
-        setting_name(right, 3, "Game settings file (wwof.toml)")
-        self._button_stack(right, 3, [(tr("Use the launcher's settings"), self.use_launcher_settings)])
-        note(right, 4, "A setting changed in wwof.toml or in the game's debug menu is kept until you change it here; "
+        # Skip intro videos here since 12 Dec (was Display > Start-up), where 007's launcher has it.
+        self._toggle(right, 3, "skip_intro", "Skip intro videos")
+        note(right, 4, "Skips the Universal, Warner Bros., Top Cow and GRIN logos when the game starts. The short "
+                       "legal screen still shows while the game loads.")
+        setting_name(right, 5, "Game settings file (wwof.toml)")
+        self._button_stack(right, 5, [(tr("Use the launcher's settings"), self.use_launcher_settings)])
+        note(right, 6, "A setting changed in wwof.toml or in the game's debug menu is kept until you change it here; "
                        "the setting shows a note while it is. This puts all of the launcher's settings back into it "
                        "at the next Play.")
         # Check for updates in a section of its own, under Game, with the version it would replace.
-        self._subheading(right, 5, "Updates")
+        self._subheading(right, 7, "Updates")
         tk.Label(right, text=tr("Launcher {version}", version=VERSION).upper(), font=("Segoe UI", 8, "bold"), fg=FG,
-                 bg=PANEL).grid(row=6, column=0, sticky="e", padx=(0, 14), pady=4)
-        self._button_stack(right, 6, [(tr("Check for updates"), lambda: self.check_updates(manual=True))])
+                 bg=PANEL).grid(row=8, column=0, sticky="e", padx=(0, 14), pady=4)
+        self._button_stack(right, 8, [(tr("Check for updates"), lambda: self.check_updates(manual=True))])
         # An update's details: the new version, Download and update, What's new; the header's notice opens this tab.
         self.update_row = tk.Frame(right, bg=PANEL)
-        self.update_row.grid(row=7, column=1, sticky="ew", pady=(2, 0))
+        self.update_row.grid(row=9, column=1, sticky="ew", pady=(2, 0))
 
         box = self._page("Display")
         right = box.right
@@ -1403,10 +1407,6 @@ class SettingsView(tk.Frame):
         self._choice(right, 11, "fps", "Frame rate", FPS, ["30", "60", "90", "120", "∞"])  # ∞: uncapped (user, 4 Dec)
         note(right, 12, "60 is the original. 90, 120 and ∞ (uncapped) are new: report anything that runs too fast "
                         "or too slow. With V-sync on, the frame rate stays at or below your screen's refresh rate.")
-        self._subheading(right, 13, "Start-up")
-        self._toggle(right, 14, "skip_intro", "Skip intro videos")
-        note(right, 15, "Skips the Universal, Warner Bros., Top Cow and GRIN logos when the game starts. The short "
-                        "legal screen still shows while the game loads.")
 
         box = self._page("Graphics")
         right = box.right
@@ -1550,7 +1550,7 @@ class SettingsView(tk.Frame):
                                               "Entertainment, GRIN, Universal Pictures or Microsoft."),
                           font=("Segoe UI", 8), fg=DIM, bg=PANEL)).grid(
             row=1, column=0, columnspan=2, sticky="ew", pady=(16, 0))
-        self.show_tab("Game files")  # always opens here, whichever tab was open last time
+        self.show_tab("Game setup")  # always opens here, whichever tab was open last time
 
         # The ground (007's layout, user 6 Dec): one row since Play moved to the header. Save settings and Quit on
         # the left, the status line, then "Close launcher when the game starts" and Defaults on the right.
@@ -2145,7 +2145,7 @@ class SettingsView(tk.Frame):
             if found and version_key(found[0]) > version_key(VERSION):
                 self._show_update(*found)
                 if manual:
-                    self.status.set(tr("Version {version} is out: \"Download and update\" on the Game files tab.",
+                    self.status.set(tr("Version {version} is out: \"Download and update\" on the Game setup tab.",
                                        version=found[0].lstrip('vV')))
             elif manual:
                 self.status.set(tr("You have the latest version ({version}).", version=VERSION) if found
@@ -2154,7 +2154,7 @@ class SettingsView(tk.Frame):
             pass
 
     def _show_update(self, tag, url, exe_url=None):
-        """An update (007's layout, user 6 Dec): a small notice in the header above PLAY, which opens the Game files
+        """An update (007's layout, user 6 Dec): a small notice in the header above PLAY, which opens the Game setup
         tab; there, under Check for updates, the new version, Download and update and What's new."""
         if self._update_shown:
             return
