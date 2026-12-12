@@ -242,6 +242,10 @@ FPS_RATE = {FPS[0]: 30, FPS[1]: 60, FPS[2]: 90, FPS[3]: 120, FPS[4]: 0}
 # V-sync, a Disabled | Enabled selector (user, 12 Dec; a switch until then, on by default). Saved as "on" / "off":
 # an older settings file's true / false isn't one of them, so it starts at the new default, Disabled.
 VSYNC = ["off", "on"]
+# Skip intro videos and Achievement pop-ups: Disabled | Enabled selectors too (user, 12 Dec; switches until then).
+# Saved as "off" / "on" (hide_achievements keeps its name, so it's "on" when the pop-ups are Disabled); an older
+# settings file's true / false is carried over by load_settings.
+OFF_ON = ["off", "on"]
 FPS_COUNTER = ["Off", "FPS", "Detailed (frame times, GPU, CPU, memory)"]
 # Input device (Controls tab; back in the launcher 6 Dec, user, after mouse look, keyboard prompts and the title
 # menu's hold-to-quit were tested). Auto: a controller, with Xbox or PlayStation prompts to match the one connected.
@@ -307,8 +311,8 @@ DEFAULTS = {
     "fps": FPS[1],
     "vsync": "off",
     "fps_counter": "Off",
-    "hide_achievements": False,
-    "skip_intro": False,  # src/skip_intro.cpp: the four logo videos at start-up (11 Dec)
+    "hide_achievements": "off",
+    "skip_intro": "off",  # src/skip_intro.cpp: the four logo videos at start-up (11 Dec)
     "fov": "1.0",         # src/fov.cpp: field of view multiplier, a FOV_SCALES value
     "aim_zoom": "1.0",    # src/fov.cpp: aiming zoom kept, an AIM_ZOOMS value
     "full_res_lighting": False,  # src/frame_rate.cpp: 3D image and lighting at 1280x720, not 1120x640 (11 Dec)
@@ -393,13 +397,16 @@ def load_settings():
                                  "Fullscreen" if saved.get("fullscreen_mode") == "Exclusive" else "Borderless")
     except (OSError, ValueError, AttributeError):
         pass
+    for key in ("skip_intro", "hide_achievements"):  # switches until 12 Dec: true / false
+        if isinstance(s.get(key), bool):
+            s[key] = "on" if s[key] else "off"
     for old in ("button_prompts", "fullscreen", "fullscreen_mode"):
         s.pop(old, None)
     for key, values in (("resolution", RESOLUTIONS + ULTRAWIDE), ("aa", AA), ("upscaling", UPSCALING),
                         ("texture_filtering", TEXTURE_FILTERING), ("fps", FPS), ("fps_counter", FPS_COUNTER),
                         ("render_threads", RENDER_THREADS),
                         ("audio_buffer", AUDIO_BUFFER), ("speakers", SPEAKERS), ("input_device", INPUT_DEVICES),
-                        ("display_mode", DISPLAY_MODES), ("fov", FOV_SCALES), ("vsync", VSYNC),
+                        ("display_mode", DISPLAY_MODES), ("fov", FOV_SCALES), ("vsync", VSYNC), ("skip_intro", OFF_ON), ("hide_achievements", OFF_ON),
                         ("aim_zoom", AIM_ZOOMS)):
         if s.get(key) not in values:
             s[key] = DEFAULTS[key]
@@ -764,8 +771,8 @@ def game_cvars(s, screen=None) -> dict:
     counter = s.get("fps_counter", "Off")
     c["show_fps"] = counter != "Off"
     c["show_fps_detail"] = counter.startswith("Detailed")
-    c["achievement_popups"] = not s.get("hide_achievements")
-    c["skip_intro"] = bool(s.get("skip_intro"))
+    c["achievement_popups"] = s.get("hide_achievements") not in ("on", True)
+    c["skip_intro"] = s.get("skip_intro") in ("on", True)
     c["speakers"] = SPEAKERS_CVAR.get(s.get("speakers"), "auto")
     c["dialogue_boost"] = bool(s.get("dialogue_boost"))
     c["background_mute"] = bool(s.get("background_mute", True))
@@ -1335,11 +1342,11 @@ class SettingsView(tk.Frame):
         note(right, 2, "The renderer's pipelines, kept so later starts are quicker. Clearing makes the next start "
                        "build them again (a little slower at first).")
         # Skip intro videos here since 12 Dec (was Display > Start-up), where 007's launcher has it.
-        self._toggle(right, 3, "skip_intro", "Skip intro videos")
+        self._choice(right, 3, "skip_intro", "Skip intro videos", OFF_ON, ["Disabled", "Enabled"])
         note(right, 4, "Skips the Universal, Warner Bros., Top Cow and GRIN logos when the game starts. The short "
                        "legal screen still shows while the game loads.")
         # Achievement pop-ups here since 12 Dec (user; was Display > Overlays).
-        self._toggle(right, 5, "hide_achievements", "Achievement pop-ups", invert=True)
+        self._choice(right, 5, "hide_achievements", "Achievement pop-ups", ["on", "off"], ["Disabled", "Enabled"])
         setting_name(right, 6, "Game settings file (wwof.toml)")
         self._button_stack(right, 6, [(tr("Use the launcher's settings"), self.use_launcher_settings)])
         note(right, 7, "A setting changed in wwof.toml or in the game's debug menu is kept until you change it here; "

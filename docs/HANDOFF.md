@@ -37,6 +37,8 @@ black, look at what its background samples (draw trace while paused).
   (Achievement pop-ups moved there too, after Skip intro; Display > Overlays now has only the FPS counter.)
 - V-sync: Disabled | Enabled selector, default Disabled (was a switch, default on). Saved "on" / "off"; an old
   true / false resets to Disabled once.
+- Skip intro videos and Achievement pop-ups: Disabled | Enabled selectors too (OFF_ON; hide_achievements "on" =
+  pop-ups Disabled). Old true / false values carried over by load_settings.
   at Frame rate. Launcher window 800 tall (was 720) so Display doesn't scroll.
 
 ### Curve sensitivity, motion blur, translations (12 Dec, user picked from "what other features"; commit 1879bdd)
