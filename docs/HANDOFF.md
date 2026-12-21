@@ -39,6 +39,10 @@ New settings tab "Unlocks" (between Control maps and Cheats): Enhancements > Unl
 Character, moved out of Cheats (which keeps the remark and Always on). The Settings button (sidebar, "All settings")
 now always opens Game setup: before, it raised the last page built (Cheats). Tested on the stand-in Tk; the 8-tab row
 falls back to a smaller font if it doesn't fit (not seen on screen).
+**Confirmed (user 17:46, run 17:42 as Arana):** "everything is working". Log: 598 player animations listed, the
+borrowed object shows spiderGirl, animations fitted (W_idle_breathe_P ... 136 bones), others left alone; no stale
+1120x640 fetches. Note: the log's "built" time comes from version_log.cpp's __DATE__/__TIME__ and only changes when
+that file is recompiled, so it isn't a reliable build check.
 
 ### Pull request #10 merged (Wastelander121, 21 Dec 17:17): more Play as characters, female animation fit
 
