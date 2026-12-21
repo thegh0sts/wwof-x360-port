@@ -8,7 +8,7 @@ and build_sdk.bat configures its build folder from scratch when the cache names 
 **This file is how work resumes after a context reset:** update it (here and the project copy `wwof/HANDOFF.md`)
 whenever something is found, decided or changed, not only at the end of a session, and keep "Resume here" current.
 
-## Resume here (updated 2026-12-18)
+## Resume here (updated 2026-12-21)
 
 ### Black main menu: FIXED by SDK `0041-invalidate-physical-commit.patch` (user 07:34: 0 black of 10, no STALE pages)
 
@@ -32,6 +32,14 @@ commit can be processed after the resolve and the fresh resolve image is dropped
 Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native `0309-commit-not-exact-write.patch`
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
+
+### Release 0.1.6 (prepared 21 Dec 17:51, user: "release as 0.1.6")
+
+VERSION, GAME_VERSION and CMake WWOF_RELEASE 0.1.6 (installs rebuild), SDK bundle wwof13 (OWN_PATCHES still wf47:
+only native patches 0312 / 0313 changed). Notes docs/releases/0.1.6.md: combat music off parts 1-3, 0313 dark
+patches, PR #10 characters + animation fit, Unlocks tab. Tag push is the user's: `git tag v0.1.6 origin/main`,
+`git push origin v0.1.6`. The workflow builds the wwof13 bundle if it isn't on the "sdk" release, or the user uploads
+his: `gh release upload sdk installer\payload\sdk\rexglue-sdk-0.10.1-wwof13-win-amd64.zip`.
 
 ### Launcher: Unlocks tab, Settings opens at Game setup (21 Dec 17:35, user)
 
