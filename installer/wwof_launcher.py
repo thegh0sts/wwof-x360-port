@@ -2231,7 +2231,7 @@ class SettingsView(tk.Frame):
         self._section(page, "Play as")
         self._choice(page, "player_character", "Character", PLAYER_CHARACTERS, PLAYER_CHARACTER_LABELS,
                      desc="Every level starts as this character, whatever the game's own character choice. Sloan, "
-                          "Spider (Araña), Cathy, Pekwarski and Caroline are characters from the game's files it "
+                          "Spider (Araña), Cathy, Pekwarski and Alyse are characters from the game's files it "
                           "never lets you play. From the next level or checkpoint load.", listed=True)
         self._section(page, "Always on")
         for key, (name, desc) in CHEATS.items():

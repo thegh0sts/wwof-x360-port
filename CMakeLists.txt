@@ -37,6 +37,7 @@ set(WWOF_SOURCES
     src/cheats.cpp
     src/combat_music.cpp
     src/player_character.cpp
+    src/anim_retarget.cpp
 )
 
 if(WIN32)

@@ -33,6 +33,17 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Pull request #10 merged (Wastelander121, 21 Dec 17:17): more Play as characters, female animation fit
+
+Play as now has 21 choices (every unlockable skin, plus Pekwarski and Caroline ("Alyse") borrowing player_bodyguard's
+object, and the Immortal unmasked / scarred on player_immortal's). src/anim_retarget.cpp (--anim_retarget, default on,
+--anim_retarget_log): for arana / cathy / caroline, hooks the game's zlib Decompress (sub_8254C010) and rewrites the
+position keys of player animations (data\anims\player\*.blb, known by a hash of their first 256 compressed bytes,
+listed from quick.bundle at start-up on a thread) to the female skeleton's bone lengths (the stretched neck). Cathy:
+khaty.diesel's unnamed material -> khaty_head_mat (black patch outside her head). Follow-up on main: CMakeLists lists
+src/anim_retarget.cpp (missing in the PR: link error), the description says Alyse, translations, SWITCHES.md. Not
+tested here yet.
+
 ### Combat music off, part 3: the slow-motion sequences' songs (20 Dec 08:45; CONFIRMED 08:52 in 5c89024)
 
 User 08:34: leave the video; make the slow-motion sequence music part of the setting. Found: level 1 part C's

@@ -3036,3 +3036,27 @@ TEXT.update({
     'Cathy': ('Cathy', 'Cathy', 'Cathy', 'Cathy'),
     "Every level starts as this character, whatever the game's own character choice. Sloan, Spider (Araña) and Cathy are characters from the game's files it never lets you play. From the next level or checkpoint load.": ('Jedes Level beginnt mit dieser Figur, unabhängig von der Figurenwahl im Spiel. Sloan, Spider (Araña) und Cathy sind Figuren aus den Spieldateien, die das Spiel nie spielbar macht. Ab dem nächsten Level oder Laden eines Kontrollpunkts.', "Chaque niveau commence avec ce personnage, quel que soit le choix du jeu. Sloan, Spider (Araña) et Cathy sont des personnages des fichiers du jeu que celui-ci ne rend jamais jouables. À partir du niveau suivant ou du chargement d'un point de contrôle.", 'Cada nivel empieza con este personaje, sea cual sea la elección del juego. Sloan, Spider (Araña) y Cathy son personajes de los archivos del juego que este nunca deja controlar. A partir del siguiente nivel o al cargar un punto de control.', 'Ogni livello inizia con questo personaggio, qualunque sia la scelta del gioco. Sloan, Spider (Araña) e Cathy sono personaggi dei file del gioco che il gioco non rende mai giocabili. Dal livello successivo o dal caricamento di un checkpoint.'),
 })
+
+# Play as: the characters from pull request #10 (Wastelander121, merged 21 Dec).
+TEXT.update({
+    'Alyse': ('Alyse', 'Alyse', 'Alyse', 'Alyse'),
+    'Bodyguard (Airplane)': ('Leibwächter (Flugzeug)', 'Garde du corps (avion)', 'Guardaespaldas (avión)', 'Guardia del corpo (aereo)'),
+    'Brummel': ('Brummel', 'Brummel', 'Brummel', 'Brummel'),
+    'Cross': ('Cross', 'Cross', 'Cross', 'Cross'),
+    'Cross (Killer Suit)': ('Cross (Killeranzug)', 'Cross (tenue de tueur)', 'Cross (traje de asesino)', 'Cross (tuta da killer)'),
+    'The Immortal': ('Der Unsterbliche', "L'Immortel", 'El Inmortal', "L'Immortale"),
+    'The Immortal (Bandaged)': ('Der Unsterbliche (bandagiert)', "L'Immortel (bandé)", 'El Inmortal (vendado)', "L'Immortale (bendato)"),
+    'The Immortal (Scarred)': ('Der Unsterbliche (vernarbt)', "L'Immortel (balafré)", 'El Inmortal (con cicatrices)', "L'Immortale (sfregiato)"),
+    'Janice': ('Janice', 'Janice', 'Janice', 'Janice'),
+    'Nightmare (Red Hood)': ('Albtraum (rote Kapuze)', 'Cauchemar (capuche rouge)', 'Pesadilla (capucha roja)', 'Incubo (cappuccio rosso)'),
+    'Pekwarski': ('Pekwarski', 'Pekwarski', 'Pekwarski', 'Pekwarski'),
+    'The Russian': ('Der Russe', 'Le Russe', 'El Ruso', 'Il Russo'),
+    'The Spider (Araña)': ('Spider (Araña)', 'Spider (Araña)', 'Spider (Araña)', 'Spider (Araña)'),
+    'The Spider (Original)': ('Spider (Original)', 'Spider (original)', 'Spider (original)', 'Spider (originale)'),
+    'SWAT Leader': ('SWAT-Anführer', 'Chef du SWAT', 'Líder del SWAT', 'Capo della SWAT'),
+    'SWAT Leader (FEAR)': ('SWAT-Anführer (FEAR)', 'Chef du SWAT (FEAR)', 'Líder del SWAT (FEAR)', 'Capo della SWAT (FEAR)'),
+    'Wesley (Civilian)': ('Wesley (Zivil)', 'Wesley (civil)', 'Wesley (civil)', 'Wesley (civile)'),
+    'Wesley (Unmasked)': ('Wesley (ohne Maske)', 'Wesley (sans masque)', 'Wesley (sin máscara)', 'Wesley (senza maschera)'),
+    'Wesley (Killer Suit)': ('Wesley (Killeranzug)', 'Wesley (tenue de tueur)', 'Wesley (traje de asesino)', 'Wesley (tuta da killer)'),
+    "Every level starts as this character, whatever the game's own character choice. Sloan, Spider (Araña), Cathy, Pekwarski and Alyse are characters from the game's files it never lets you play. From the next level or checkpoint load.": ('Jedes Level beginnt mit dieser Figur, unabhängig von der Figurenwahl im Spiel. Sloan, Spider (Araña), Cathy, Pekwarski und Alyse sind Figuren aus den Spieldateien, die das Spiel nie spielbar macht. Ab dem nächsten Level oder Laden eines Kontrollpunkts.', "Chaque niveau commence avec ce personnage, quel que soit le choix du jeu. Sloan, Spider (Araña), Cathy, Pekwarski et Alyse sont des personnages des fichiers du jeu que celui-ci ne rend jamais jouables. À partir du niveau suivant ou du chargement d'un point de contrôle.", 'Cada nivel empieza con este personaje, sea cual sea la elección del juego. Sloan, Spider (Araña), Cathy, Pekwarski y Alyse son personajes de los archivos del juego que este nunca deja controlar. A partir del siguiente nivel o al cargar un punto de control.', 'Ogni livello inizia con questo personaggio, qualunque sia la scelta del gioco. Sloan, Spider (Araña), Cathy, Pekwarski e Alyse sono personaggi dei file del gioco che il gioco non rende mai giocabili. Dal livello successivo o dal caricamento di un checkpoint.'),
+})
