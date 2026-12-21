@@ -33,6 +33,28 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Lines at render scale with full_res_lighting (tester, 21 Dec 22:54 via user; not fixed)
+
+Tester report zip 20261221-111042 (0.1.6 build, RTX 5080, 4K output, AA off, bilinear, **full_res_lighting on** in
+both runs) and two videos (airplane level, Arana): **render scale 2 (1440p): horizontal bars; render scale 3 (4K):
+fine vertical lines.** Measured (scale 3, 41 frames of the 4K video, 1:1 host pixels): only columns, never rows; one
+host column of every 3 darker (the middle one, x = 3k+1, of each game pixel), strongest on lit surfaces (ceiling
+panels, the character), with a 15-host-column (5 game pixel) beat (mod 30 profile: dark at 1, 7, 13, 16, 22, 28,
+weaker at 4, 19, brighter at 9-12, 24-27); static on screen while the camera moves. Scale 2 (4K video of a 2560x1440
+frontbuffer, so 1.5x): row bands about 45.8 output px = ~30.5 host rows (~15 game rows) apart, stair-stepped edges on
+the lit ceiling. The user's own 4K clips with full_res_lighting off show none of it.
+Not yet known: whether full_res_lighting off removes it at the same scales (likely: the 1280x720 lighting path is
+the game's "lighting = screen size" flag path, never used on 360, and 0040 / 0300 / 0302 were measured at 1120).
+Theory being tested: a takeover between surfaces of different sizes (Renderer::Own: depth -> colour takes any pitch
+at the same base; the transfer shader stretches p = q * source / destination), which repeats or skips a column / row
+every size / difference pixels (a 16/15 width ratio gives the 15-column beat). Doesn't by itself explain the
+per-game-pixel middle column. **Native 0314 (diagnostic, SDK bundle wwof14; written, not built):** logs the first 24
+uneven takeovers ("gfx native: uneven <kind> at base X: pitch P fmt F WxH -> ...").
+**Next (user's PC):** build_native + build; airplane level at render scale 3 and 2 with full_res_lighting on, then
+off; keep game.log for each (0314 lines), note whether lines appear. If 0314 logs nothing: try BOTS_GFX_VPOS_CENTRE=1
+(0012's vPos), then BOTS_GFX_SCALED_HALF_PIXEL=guest (0302 off) at scale 3, one at a time; then a RenderDoc capture of
+a lined frame at scale 3 (which pass first has the dark middle columns).
+
 ### Release 0.1.6 (prepared 21 Dec 17:51, user: "release as 0.1.6")
 
 VERSION, GAME_VERSION and CMake WWOF_RELEASE 0.1.6 (installs rebuild), SDK bundle wwof13 (OWN_PATCHES still wf47:
