@@ -3060,3 +3060,8 @@ TEXT.update({
     'Wesley (Killer Suit)': ('Wesley (Killeranzug)', 'Wesley (tenue de tueur)', 'Wesley (traje de asesino)', 'Wesley (tuta da killer)'),
     "Every level starts as this character, whatever the game's own character choice. Sloan, Spider (Araña), Cathy, Pekwarski and Alyse are characters from the game's files it never lets you play. From the next level or checkpoint load.": ('Jedes Level beginnt mit dieser Figur, unabhängig von der Figurenwahl im Spiel. Sloan, Spider (Araña), Cathy, Pekwarski und Alyse sind Figuren aus den Spieldateien, die das Spiel nie spielbar macht. Ab dem nächsten Level oder Laden eines Kontrollpunkts.', "Chaque niveau commence avec ce personnage, quel que soit le choix du jeu. Sloan, Spider (Araña), Cathy, Pekwarski et Alyse sont des personnages des fichiers du jeu que celui-ci ne rend jamais jouables. À partir du niveau suivant ou du chargement d'un point de contrôle.", 'Cada nivel empieza con este personaje, sea cual sea la elección del juego. Sloan, Spider (Araña), Cathy, Pekwarski y Alyse son personajes de los archivos del juego que este nunca deja controlar. A partir del siguiente nivel o al cargar un punto de control.', 'Ogni livello inizia con questo personaggio, qualunque sia la scelta del gioco. Sloan, Spider (Araña), Cathy, Pekwarski e Alyse sono personaggi dei file del gioco che il gioco non rende mai giocabili. Dal livello successivo o dal caricamento di un checkpoint.'),
 })
+
+# Unlocks tab (21 Dec): its first section.
+TEXT.update({
+    'Enhancements': ('Verbesserungen', 'Améliorations', 'Mejoras', 'Potenziamenti'),
+})

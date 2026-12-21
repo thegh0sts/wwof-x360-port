@@ -344,7 +344,7 @@ CHEATS = {
                                                            "bullet time as much as you like."),
     "cheat_one_shot_one_kill": ("One Shot One Kill", "Any shot that hits an enemy kills them."),
 }
-# Play as (Cheats tab; player request via the user, 18 Dec; src/player_character.cpp --player_character): the player
+# Play as (Unlocks tab since 21 Dec; player request via the user, 18 Dec; src/player_character.cpp --player_character): the player
 # units quick.bundle has that the game never picks (Sloan, Arana), and Spider (cheat16 in the game). Game's choice:
 # the game's own (its character enhancements included).
 PLAYER_CHARACTERS = ["game", "caroline", "airplanebodyguard", "brummel", "cathy", "cross", "crossKillerSuit", "immortal", "immortalbandaged", "immortalscarred", "janice", "henchman1", "pekwarski", "russian", "sloan", "arana", "spider", "swatleader", "swatleaderalt", "wesley", "wesleyKillerBody", "wesleyKillerSuit"]
@@ -1231,7 +1231,7 @@ def wrapping(label, width=660):
 # underlined sub-tabs, a search box and one column of rows: a setting's name with its description always shown, its
 # control on the right (segmented buttons, drop-downs, sliders). Settings are saved as they change. The colours are
 # still the key art's: gold on warm near-black (wwof_installer).
-SETTINGS_TABS = ("Game setup", "Display", "Graphics", "Audio", "Controls", "Control maps", "Cheats")
+SETTINGS_TABS = ("Game setup", "Display", "Graphics", "Audio", "Controls", "Control maps", "Unlocks", "Cheats")
 NAV = ("Play", "Settings", "Saves", "Achievements", "Credits")
 HEADING_FONT = (HEAD_FONT, 24)
 SECTION_FONT = (HEAD_FONT, 10)
@@ -1866,10 +1866,13 @@ class SettingsView(tk.Frame):
             self.settings_tab = name
             page = "Settings"
             self.s["tab"] = name
+        elif name == "Settings":  # always opens at Game setup (user, 21 Dec; it showed the last page built, Cheats)
+            self.show_tab("Game setup")
+            return
         else:
             page = name
             self.pages[name].tkraise()
-            self.s["tab"] = self.settings_tab if name == "Settings" else name
+            self.s["tab"] = name
         if name == "Saves":
             self.refresh_saves()
         elif name == "Achievements":
@@ -2219,11 +2222,9 @@ class SettingsView(tk.Frame):
         self._section(maps, "Keyboard and mouse map")
         self._control_map(maps.place(tk.Frame(maps.frame, bg=PANEL), pady=(10, 4)), KBM_MAP)
 
-        # Cheats (user, 14 Dec): the game's Gameplay Enhancements always on, without their codes (src/cheats.cpp).
-        page = self._settings_page("Cheats")
-        self._remark(page, "The game's Gameplay Enhancements (its cheat codes), without entering a code. While any "
-                           "of the five below is on, achievements can't be earned, as in the game.")
-        self._section(page, "Unlocks")
+        # Unlocks (user, 21 Dec): Unlock all and Play as, moved out of Cheats to a tab of their own.
+        page = self._settings_page("Unlocks")
+        self._section(page, "Enhancements")
         self._toggle(page, "cheat_unlock_all", "Unlock all enhancements",
                      "As if every code were entered and every enhancement earned: the characters and the special "
                      "suit, Headshot, Close Combat and Time Attack (Start New Game), Cinematic Mode (Options) and the "
@@ -2233,6 +2234,11 @@ class SettingsView(tk.Frame):
                      desc="Every level starts as this character, whatever the game's own character choice. Sloan, "
                           "Spider (Araña), Cathy, Pekwarski and Alyse are characters from the game's files it "
                           "never lets you play. From the next level or checkpoint load.", listed=True)
+
+        # Cheats (user, 14 Dec): the game's Gameplay Enhancements always on, without their codes (src/cheats.cpp).
+        page = self._settings_page("Cheats")
+        self._remark(page, "The game's Gameplay Enhancements (its cheat codes), without entering a code. While any "
+                           "of the five below is on, achievements can't be earned, as in the game.")
         self._section(page, "Always on")
         for key, (name, desc) in CHEATS.items():
             self._toggle(page, key, name, desc)

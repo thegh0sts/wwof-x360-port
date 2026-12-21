@@ -33,6 +33,13 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Launcher: Unlocks tab, Settings opens at Game setup (21 Dec 17:35, user)
+
+New settings tab "Unlocks" (between Control maps and Cheats): Enhancements > Unlock all enhancements, and Play as >
+Character, moved out of Cheats (which keeps the remark and Always on). The Settings button (sidebar, "All settings")
+now always opens Game setup: before, it raised the last page built (Cheats). Tested on the stand-in Tk; the 8-tab row
+falls back to a smaller font if it doesn't fit (not seen on screen).
+
 ### Pull request #10 merged (Wastelander121, 21 Dec 17:17): more Play as characters, female animation fit
 
 Play as now has 21 choices (every unlockable skin, plus Pekwarski and Caroline ("Alyse") borrowing player_bodyguard's
