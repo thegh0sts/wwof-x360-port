@@ -1,0 +1,57 @@
+wwof: at a renderer's own render scale, a texture fetch's rounding epsilon isn't divided by the scale.
+
+22 Dec 2026, GitHub issue #11: dark vertical lines at 4K render resolution (scale 3). The depth restore (pixel shader
+5A04DA549B116F6F) fetches the resolved depth at the pixel position (unnormalized, no + 0.5): with 0040's
+floor(host) / scale that is exactly a host texel edge, kept on the right side only by the translator's epsilon
+(1.5/1024 of a guest texel), which the fetch offsets' conversion to host texels divided by 3. Sampler coordinates are
+truncated to 2^-21 (RTX 4080 SUPER): 8 columns in 105 (35 guest pixels at 1120 wide) read the depth to the left. A
+simulation of that gives all 54 dark columns of the first 900 in the user's dump of 1C767000, and no others.
+
+diff --git a/src/graphics/pipeline/shader/spirv_translator_fetch.cpp b/src/graphics/pipeline/shader/spirv_translator_fetch.cpp
+--- a/src/graphics/pipeline/shader/spirv_translator_fetch.cpp
++++ b/src/graphics/pipeline/shader/spirv_translator_fetch.cpp
+@@ -990,7 +990,6 @@
+     uint32_t revert_resolution_scale_axes =
+         uint32_t(resolution_scale_x != 1.0f) | (uint32_t(resolution_scale_y != 1.0f) << 1);
+     spv::Id const_texture_resolution_scale[] = {spv::NoResult, spv::NoResult};
+-    spv::Id const_texture_resolution_scale_reciprocal[] = {spv::NoResult, spv::NoResult};
+     if (revert_resolution_scale_axes) {
+       id_vector_temp_.clear();
+       id_vector_temp_.push_back(builder_->makeIntConstant(kSystemConstantTexturesResolutionScaled));
+@@ -1005,13 +1004,9 @@
+           const_uint_0_);
+       if (revert_resolution_scale_axes & 0b001) {
+         const_texture_resolution_scale[0] = builder_->makeFloatConstant(resolution_scale_x);
+-        const_texture_resolution_scale_reciprocal[0] =
+-            builder_->makeFloatConstant(1.0f / resolution_scale_x);
+       }
+       if (revert_resolution_scale_axes & 0b010) {
+         const_texture_resolution_scale[1] = builder_->makeFloatConstant(resolution_scale_y);
+-        const_texture_resolution_scale_reciprocal[1] =
+-            builder_->makeFloatConstant(1.0f / resolution_scale_y);
+       }
+     }
+ 
+@@ -1079,9 +1074,20 @@
+             offset_values[i] ? builder_->makeFloatConstant(offset_values[i]) : spv::NoResult;
+         if (component_offset != spv::NoResult && texture_resolution_scaled != spv::NoResult &&
+             (revert_resolution_scale_axes & (UINT32_C(1) << i))) {
++          // wwof (0046): only the game's own offset is in host texels at a render scale; the rounding epsilon that
++          // offset_values includes must not shrink with it. Divided by 3 it was 1.5/1024 of a host texel, under one
++          // step of the sampler's coordinate (2^-21 of the texture, 0.0016 of a 3360-wide one). Coordinates made from
++          // the pixel position without + 0.5 lie exactly on host texel edges (floor(host) / scale, 0040), so 8 columns
++          // in 105 read the texel to the left: Wanted's depth restore, then dark vertical lines where reflections and
++          // other passes test against that depth (4K render resolution). Such unnormalized coordinates get 1/16 of a
++          // host texel; normalized ones the epsilon they have at 1x.
++          const float resolution_scale = i ? resolution_scale_y : resolution_scale_x;
++          const float guest_offset = i ? instr.attributes.offset_y : instr.attributes.offset_x;
++          const float rounding_offset = instr.attributes.unnormalized_coordinates
++                                            ? 1.0f / (16.0f * resolution_scale)
++                                            : 1.5f / 1024.0f;
+           spv::Id component_offset_resolution_scaled =
+-              builder_->createNoContractionBinOp(spv::OpFMul, type_float_, component_offset,
+-                                                 const_texture_resolution_scale_reciprocal[i]);
++              builder_->makeFloatConstant(guest_offset / resolution_scale + rounding_offset);
+           component_offset =
+               builder_->createTriOp(spv::OpSelect, type_float_, texture_resolution_scaled,
+                                     component_offset_resolution_scaled, component_offset);

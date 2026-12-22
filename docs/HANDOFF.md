@@ -33,6 +33,24 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
+### Vertical lines at 4K (render scale 3, issue #11): cause proven, fix written (22 Dec 18:30; not built)
+
+**Cause:** the depth restore (ps 5A04DA549B116F6F: tfetch2D at vPos +-40, UnnormalizedTextureCoords, no + 0.5) reads
+1C4AB000 at floor(host) / scale (0040), exactly a host texel edge. Only the translator's epsilon (1.5/1024 guest texel)
+keeps it on the right side, and 007's "fetch offsets in host texels" change divided the epsilon by the scale too. At 3x that
+is under one sampler coordinate step (truncated to 2^-21 on the RTX 4080 SUPER): 8 host columns in 105 (35 guest pixels at
+1120 wide; 15 host columns at 1280) restore the depth to the left, then passes that depth-test against it (additive
+reflections, ps 77347B60E9F379C5 and others) lose those columns. **Proof:** F9 dump at scale 3 (resdump4, cargo hold):
+the lines first appear in 1C767000, its inputs are clean; the simulation gives all 54 dark columns of the first 900 and no
+others.
+**Fix: SDK `0046-fetch-epsilon-at-render-scale.patch`** (OWN_PATCHES wf48, SDK bundle wwof15): only the game's own offset is
+divided by the scale; unnormalized coordinates get 1/16 host texel, normalized ones the 1x epsilon. Simulated at 1.5 / 2 /
+3 and 8 sizes: 0 wrong texels. Compile-checked in the cloud. **Worth porting to 007 / Bourne / Blood Stone** if their
+translator has the same change. Native 0314 (diagnostic) deleted.
+**Not explained: the horizontal bars at 1440p** (scale 2): the same simulation gives 0 wrong rows there. Re-test with 0046; if
+they stay, F9 dump at scale 2. A/B tests of 22 Dec: SCALED_HALF_PIXEL=guest is white (expected), VPOS_CENTRE=1 reported the
+same (probably run in the same window, so not a valid test).
+
 ### Lines at render scale with full_res_lighting (tester, 21 Dec 22:54 via user; not fixed)
 
 Tester report zip 20261221-111042 (0.1.6 build, RTX 5080, 4K output, AA off, bilinear, **full_res_lighting on** in
