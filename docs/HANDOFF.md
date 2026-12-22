@@ -54,8 +54,7 @@ same (probably run in the same window, so not a valid test).
 ### Launcher: Import PS3 save (22 Dec 20:00, user: "follow the same logic as qos"; on main, after v0.1.6-test1's tag)
 
 installer/ps3_save.py + Saves > Import PS3 save..., from 007's 0.4.6: see docs/PS3-SAVES.md. Launcher only (no game rebuild).
-Tested with the user's real PS3 and port saves on the stand-in Tk; not seen on screen, and the imported save not yet loaded in
-the game. For 0.1.7, not in 0.1.6-test1.
+**Works** (user, 22 Dec 20:05: "import and restore works"). For 0.1.7, not in 0.1.6-test1.
 
 ### Test release 0.1.6-test1 (prepared 22 Dec 19:45, user: "a test release first with just the fixes from tonight")
 

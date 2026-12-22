@@ -17,4 +17,4 @@ A PS3 save (user's RPCS3 file, BLES00504-LIST-0: PARAM.SFO + SAVE1.DAT, stored d
   Differences from 007: the whole save comes over (007's checkpoint can't), and no key (RPCS3 keeps this one unencrypted).
 - Encrypted saves (from a console) are refused with a message: this game's secure file ID isn't known. 007's decryption code
   would work with it.
-- Status: import tested on the user's files outside the game (import, backup, restore); a PS3 save not yet loaded in the game.
+- Status: **works** (user, 22 Dec 20:05: "import and restore works"), with the Act 1 RPCS3 save.
