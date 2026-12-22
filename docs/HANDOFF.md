@@ -33,7 +33,7 @@ Memory::InCommitInvalidation() during the reports (OWN_PATCHES wf42) and native 
 skips them in OnExactWrite (they still invalidate uploads and textures). Not confirmed: if the pause menu still goes
 black, look at what its background samples (draw trace while paused).
 
-### Vertical lines at 4K (render scale 3, issue #11): cause proven, fix written (22 Dec 18:30; not built)
+### Vertical lines at 4K (render scale 3, issue #11): FIXED by SDK 0046 (user 22 Dec 18:43: "4k fixed")
 
 **Cause:** the depth restore (ps 5A04DA549B116F6F: tfetch2D at vPos +-40, UnnormalizedTextureCoords, no + 0.5) reads
 1C4AB000 at floor(host) / scale (0040), exactly a host texel edge. Only the translator's epsilon (1.5/1024 guest texel)
@@ -50,6 +50,14 @@ translator has the same change. Native 0314 (diagnostic) deleted.
 **Not explained: the horizontal bars at 1440p** (scale 2): the same simulation gives 0 wrong rows there. Re-test with 0046; if
 they stay, F9 dump at scale 2. A/B tests of 22 Dec: SCALED_HALF_PIXEL=guest is white (expected), VPOS_CENTRE=1 reported the
 same (probably run in the same window, so not a valid test).
+
+### Faint horizontal bar at 1440p (render scale 2, issue #11; open)
+
+Still there with 0046 (user 22 Dec 18:43: faint, hard to show in a still), so a separate bug. Measured in the tester's
+1440p video (mean of 689 frames' row differences): a slightly dark band over the full width at 720p rows ~75 to ~98, sharp
+top edge, soft bottom edge, plus a fainter edge at ~171; fixed on screen while the camera moves. Not seen at scales 1, 1.5
+or 3. Soft edge: maybe a small blurred buffer (bloom / DOF / AO chain) with a bad row, not proven.
+**Next:** F9 dump at scale 2 in the cabin with the bar visible (resdump5, trace_bar.txt), find the first buffer with it.
 
 ### Lines at render scale with full_res_lighting (tester, 21 Dec 22:54 via user; not fixed)
 
