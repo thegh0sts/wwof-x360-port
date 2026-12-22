@@ -60,7 +60,8 @@ installer/ps3_save.py + Saves > Import PS3 save..., from 007's 0.4.6: see docs/P
 
 SDK 0046 (4K vertical lines) + native 0314 (1440p bars) only, SDK bundle wwof16. **Naming:** version_key makes "-testN" newer
 than its base, so test builds are named after the last release (0.1.6-test1 > 0.1.6, < 0.1.7: testers are offered 0.1.7);
-"0.1.7-test1" would count as newer than 0.1.7. launcher.yml now drafts tags with a hyphen as pre-releases (releases/latest
+"0.1.7-test1" would count as newer than 0.1.7. **Published 22 Dec; the tester verified both
+fixes** (4K lines, 1440p bars; via the user, 20:23). launcher.yml now drafts tags with a hyphen as pre-releases (releases/latest
 skips them, so players aren't offered it). For 0.1.7: set VERSION, GAME_VERSION and WWOF_RELEASE back to plain 0.1.7.
 
 ### Horizontal bar at 1440p (render scale 2, issue #11): FIXED by native 0314 (user 22 Dec 19:34: "the fix worked")
