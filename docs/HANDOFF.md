@@ -51,7 +51,7 @@ translator has the same change. Native 0314 (diagnostic) deleted.
 they stay, F9 dump at scale 2. A/B tests of 22 Dec: SCALED_HALF_PIXEL=guest is white (expected), VPOS_CENTRE=1 reported the
 same (probably run in the same window, so not a valid test).
 
-### Horizontal bar at 1440p (render scale 2, issue #11): cause proven, fix written (22 Dec; not built)
+### Horizontal bar at 1440p (render scale 2, issue #11): FIXED by native 0314 (user 22 Dec 19:34: "the fix worked")
 
 User: faint, 1440p only, not in Xenia. **F9 dump at scale 2 (resdump5, level 1 ceiling fan room):** the ambient occlusion
 buffer 12EFD000 (560x320) has full-width bands on the flat ceiling: 247 of 255 above 720p row 110, 255 from 110 to 210, 241
