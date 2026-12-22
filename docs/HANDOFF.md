@@ -51,13 +51,24 @@ translator has the same change. Native 0314 (diagnostic) deleted.
 they stay, F9 dump at scale 2. A/B tests of 22 Dec: SCALED_HALF_PIXEL=guest is white (expected), VPOS_CENTRE=1 reported the
 same (probably run in the same window, so not a valid test).
 
-### Faint horizontal bar at 1440p (render scale 2, issue #11; open)
+### Horizontal bar at 1440p (render scale 2, issue #11): cause proven, fix written (22 Dec; not built)
 
-Still there with 0046 (user 22 Dec 18:43: faint, hard to show in a still), so a separate bug. Measured in the tester's
-1440p video (mean of 689 frames' row differences): a slightly dark band over the full width at 720p rows ~75 to ~98, sharp
-top edge, soft bottom edge, plus a fainter edge at ~171; fixed on screen while the camera moves. Not seen at scales 1, 1.5
-or 3. Soft edge: maybe a small blurred buffer (bloom / DOF / AO chain) with a bad row, not proven.
-**Next:** F9 dump at scale 2 in the cabin with the bar visible (resdump5, trace_bar.txt), find the first buffer with it.
+User: faint, 1440p only, not in Xenia. **F9 dump at scale 2 (resdump5, level 1 ceiling fan room):** the ambient occlusion
+buffer 12EFD000 (560x320) has full-width bands on the flat ceiling: 247 of 255 above 720p row 110, 255 from 110 to 210, 241
+below; vertical ones on the left wall. The scene is multiplied by it.
+**Cause:** native 0302 moves viewport-filling passes so their edge sits 7/16 host pixel in. Their uv then lands at texel +
+0.5 - 7/16 + scale/2: 1/16 of a texel from an edge at exactly 2x. The AO pass (ps FF7FE905976F50F7: 8 depth samples about
+0.7 guest texels away, compared with its own pixel) rounds them unevenly, so flat surfaces aren't neutral. **Proof:** a
+simulation with the shader's constants gives the same rows (110, 210) and values at scale 2, and nothing at 1, 1.5 or 3.
+**Fix: native `0314-scaled-half-pixel-centred.patch`** (SDK bundle wwof16; the earlier diagnostic 0314 is gone): from 2x up the
+edge goes where uv lands on texel centres (0 at 2x, 1/8 at 2.25x, 1/4 at 2.5x; 7/16 stays at 3x and below 2x).
+BOTS_GFX_SCALED_HALF_PIXEL=edge = the old placement. All native patches apply in order on a clean tree; compile-checked.
+**Not fixed, found on the way:** each such pass still reads one texel right / down at 2x and 3x (not at 1.5x), so the image
+creeps one host pixel a pass and the last 7 or so rows / columns smear (rows 1433-1440 at 2x): maybe the "distortion at the
+very bottom" of issue #7. The full fix is the guest placement plus filling the first host column / row separately. The simulation
+also shows faint floor bands at 1.5x and 1.11x (up to about 6 of 255), not reported.
+**Open:** user says Xenia's picture is darker than ours (22 Dec 19:11). To compare: Xenia, ours at 720p and at 1440p, same
+spot, PNG (auto-exposure at scale, or the present / gamma step).
 
 ### Lines at render scale with full_res_lighting (tester, 21 Dec 22:54 via user; not fixed)
 
