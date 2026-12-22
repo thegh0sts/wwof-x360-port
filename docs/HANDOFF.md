@@ -51,6 +51,13 @@ translator has the same change. Native 0314 (diagnostic) deleted.
 they stay, F9 dump at scale 2. A/B tests of 22 Dec: SCALED_HALF_PIXEL=guest is white (expected), VPOS_CENTRE=1 reported the
 same (probably run in the same window, so not a valid test).
 
+### Test release 0.1.6-test1 (prepared 22 Dec 19:45, user: "a test release first with just the fixes from tonight")
+
+SDK 0046 (4K vertical lines) + native 0314 (1440p bars) only, SDK bundle wwof16. **Naming:** version_key makes "-testN" newer
+than its base, so test builds are named after the last release (0.1.6-test1 > 0.1.6, < 0.1.7: testers are offered 0.1.7);
+"0.1.7-test1" would count as newer than 0.1.7. launcher.yml now drafts tags with a hyphen as pre-releases (releases/latest
+skips them, so players aren't offered it). For 0.1.7: set VERSION, GAME_VERSION and WWOF_RELEASE back to plain 0.1.7.
+
 ### Horizontal bar at 1440p (render scale 2, issue #11): FIXED by native 0314 (user 22 Dec 19:34: "the fix worked")
 
 User: faint, 1440p only, not in Xenia. **F9 dump at scale 2 (resdump5, level 1 ceiling fan room):** the ambient occlusion

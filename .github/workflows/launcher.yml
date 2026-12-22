@@ -114,8 +114,11 @@ jobs:
         run: |
           $tag = "${{ github.ref_name }}"
           $notes = "docs/releases/$($tag.TrimStart('v')).md"
+          # A test build (v0.1.6-test1: anything after a hyphen) is a pre-release: releases/latest skips it, so the
+          # launcher doesn't offer it as an update.
+          $pre = @(); if ($tag.Contains("-")) { $pre = @("--prerelease") }
           if (Test-Path $notes) {
-            gh release create $tag installer/dist/WantedWeaponsOfFate.exe --draft --title $tag --notes-file $notes
+            gh release create $tag installer/dist/WantedWeaponsOfFate.exe --draft @pre --title $tag --notes-file $notes
           } else {
-            gh release create $tag installer/dist/WantedWeaponsOfFate.exe --draft --title $tag --generate-notes
+            gh release create $tag installer/dist/WantedWeaponsOfFate.exe --draft @pre --title $tag --generate-notes
           }
