@@ -8,7 +8,7 @@ and build_sdk.bat configures its build folder from scratch when the cache names 
 **This file is how work resumes after a context reset:** update it (here and the project copy `wwof/HANDOFF.md`)
 whenever something is found, decided or changed, not only at the end of a session, and keep "Resume here" current.
 
-## Resume here (updated 2026-12-21)
+## Resume here (updated 2026-12-22)
 
 ### Black main menu: FIXED by SDK `0041-invalidate-physical-commit.patch` (user 07:34: 0 black of 10, no STALE pages)
 
@@ -54,6 +54,18 @@ uneven takeovers ("gfx native: uneven <kind> at base X: pitch P fmt F WxH -> ...
 off; keep game.log for each (0314 lines), note whether lines appear. If 0314 logs nothing: try BOTS_GFX_VPOS_CENTRE=1
 (0012's vPos), then BOTS_GFX_SCALED_HALF_PIXEL=guest (0302 off) at scale 3, one at a time; then a RenderDoc capture of
 a lined frame at scale 3 (which pass first has the dark middle columns).
+
+**Test 22 Dec 17:57-18:01 (0314 build, user; GitHub issue #11): the lines don't depend on full_res_lighting.** Scale 3:
+vertical lines with it on and off. Scale 2: a faint horizontal bar at the top with it on, fainter with it off. The tester
+says none at 720p / 1080p (scales 1, 1.5). 0314's uneven takeovers (scale 2 logs): only depth -> colour at base 0 between
+pitches 1280 / 1120 / 320 / 160 / 80, whole-number ratios bar 1280 -> 1120 (full_res off only), so **the stretch theory is
+out**.
+New theory (not proven): a fetch coordinate that lands on a host texel boundary and rounds either way. The 15-host-column
+period is what x / 3840 = x / (15 * 256) rounding gives. A light pass that computes its texel from vPos (0040:
+floor(host) / scale) or from the 0302-moved viewport can land there; the SDK's epsilon (1.5/1024 guest texel) is about one
+step of the sampler's 8-bit subtexel at scale 3.
+**Next:** scale 3 on the airplane with BOTS_DUMP_RESOLVES + F9 (which buffer has the lines first) and trace-now (pixel
+shader microcode); then A/B BOTS_GFX_SCALED_HALF_PIXEL=guest and BOTS_GFX_VPOS_CENTRE=1.
 
 ### Release 0.1.6 (prepared 21 Dec 17:51, user: "release as 0.1.6")
 
