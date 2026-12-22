@@ -30,6 +30,7 @@ from tkinter import font as tkfont
 
 import editions
 import launcher_text
+import ps3_save
 import xex_achievements
 from launcher_text import tr, tr_label
 from wwof_installer import (ACCENT, ACCENT_HOVER, APP_NAME, BG, EDGE, WARN, KNOB, TROUGH, GROUND_TOP, ON_GROUND, ON_GROUND_DIM, TAB_OFF,
@@ -2244,7 +2245,7 @@ class SettingsView(tk.Frame):
             self._toggle(page, key, name, desc)
 
     def _build_saves(self):
-        """Saves (007's): the summary with the four buttons, then the saves as a striped table."""
+        """Saves (007's): the summary with the buttons, then the saves as a striped table."""
         box = self._plain_page("Saves")
         self.saves_label = wrapping(tk.Label(box, text="", font=("Segoe UI", 9), fg=DIM, bg=PANEL))
         self.saves_label.pack(fill="x")
@@ -2253,6 +2254,7 @@ class SettingsView(tk.Frame):
         for i, (text, cmd) in enumerate(((tr("Open saves folder"), self.open_saves),
                                          (tr("Back up saves"), self.backup_saves),
                                          (tr("Restore saves..."), self.restore_saves),
+                                         (tr("Import PS3 save..."), self.import_ps3_save),
                                          (tr("Refresh"), self.refresh_saves))):
             PillButton(row, text, cmd, PANEL).pack(side="left", padx=(0 if i == 0 else 8, 0))
         style = ttk.Style(self)
@@ -2952,20 +2954,73 @@ class SettingsView(tk.Frame):
         messagebox.showinfo(title, tr("Restored {file}.", file=backup.name) + (
             "\n\n" + tr("Your saves from before are in {backup}.", backup=before) if before else ""))
 
+    # Import PS3 save... (user, 22 Dec, as 007's): a save from the PS3 game in RPCS3 replaces the game's one save, act and
+    # checkpoint included (installer/ps3_save.py). No key to ask for: RPCS3 keeps this game's save unencrypted.
+    PS3_ERRORS = {
+        "no_save": "There's no PS3 save in {folder}: choose SAVE1.DAT in the game's save folder (in RPCS3: "
+                   "dev_hdd0\\home\\00000001\\savedata\\BLES00504-LIST-0 or similar), or a .zip of that folder.",
+        "several": "That folder has several saves of the game ({folders}): choose one of them.",
+        "encrypted": "{file} is encrypted, as on a PS3 console. Only saves from RPCS3, or already decrypted, can be "
+                     "imported.",
+        "not_wanted": "{file} isn't a PS3 save of Wanted: Weapons of Fate.",
+        "damaged": "{file} is incomplete or damaged, so it wasn't imported.",
+        "read": "Couldn't read the save: {error}",
+    }
+
+    def import_ps3_save(self):
+        title = tr("Import PS3 save")
+        if game_running(self.info):
+            messagebox.showerror(title, tr("Close the game first: it's still running."))
+            return
+        path = filedialog.askopenfilename(title=tr("Choose the PS3 save: its SAVE1.DAT, or a .zip of it"),
+                                          filetypes=[(tr("PS3 save"), "SAVE1.DAT *.zip"), (tr("All files"), "*.*")])
+        if not path:
+            return
+        try:
+            folder, data, name = ps3_save.open_save(path)
+        except ps3_save.ImportError_ as e:
+            messagebox.showerror(title, tr(self.PS3_ERRORS[e.reason], **e.fields))
+            return
+        root = user_data_dir(self.info)
+        current = list_saves(root)
+        if not messagebox.askyesno(title, tr("Replace your save with the PS3 save?\n\nPS3 save: {new}\nYour save: "
+                                             "{current}\n\nThe game has only one save, so all of it is replaced: "
+                                             "progress, rewards, challenges and the in-game options. Your achievements "
+                                             "stay.\n\nYour current save is backed up first, so you can go back to it.",
+                                             new=name, current=current[0]["name"] if current else tr("none"))):
+            return
+        before = None
+        try:
+            if current:
+                before = backup_saves(self.info, "_before-ps3-import")
+            ps3_save.install_save(data, name, root, folder)
+        except OSError as e:
+            messagebox.showerror(title, tr("Couldn't import the save: {error}", error=e))
+            self.refresh_saves()
+            return
+        self.refresh_saves()
+        messagebox.showinfo(title, tr("Imported {name}.", name=name) + (
+            "\n\n" + tr("Your saves from before are in {backup}.", backup=before) if before else ""))
+
     def refresh_saves(self):
         root = user_data_dir(self.info)
         self.saves_tree.delete(*self.saves_tree.get_children())
         self.save_paths = {}
         saves = list_saves(root)
+        came_from = ""
         for i, save in enumerate(saves):
             iid = str(i)
             self.save_paths[iid] = save["path"]
+            imported = ps3_save.imported_from(root, save["path"])
+            if imported:
+                came_from = tr("From the PS3 save {save}", save=imported["save"])
             self.saves_tree.insert("", "end", iid=iid, tags=("odd",) if i % 2 else (), values=(
                 save["name"], self._saved_at(save), tr("{n} KB", n=f"{save['size'] / 1024:.0f}")))
         where = tr("Saves folder: {folder}", folder=root)
         count = (tr("{n} saved game. ", n=1) if len(saves) == 1 else tr("{n} saved games. ", n=len(saves))) if saves \
             else tr("No saved games yet. ")
-        self.saves_label.configure(text=count + where + "\n" + tr("Double-click a save to open its folder."))
+        self.saves_label.configure(text=count + where + "\n" + tr("Double-click a save to open its folder.")
+                                   + (f"\n{came_from}." if came_from else ""))
         self.refresh_last_save(saves)
 
     def _saved_at(self, save):

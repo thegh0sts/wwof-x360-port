@@ -75,5 +75,7 @@ taken from the **`sdk`** release: upload each new bundle there once
 - `wwof_installer.py`: install logic and install screen.
 - `launcher_text.py`: the launcher's text in German, French, Spanish and Italian (from the earlier ports; strings new
   here show in English until translated).
+- `ps3_save.py`: Saves > Import PS3 save...: reads the PS3 game's save from RPCS3 (docs/PS3-SAVES.md) and writes it as
+  the port's.
 - `xex_achievements.py`: reads the achievement list from default.xex for the Achievements tab before the first start.
 - `icon.ico`, `icon.png`: our own icon (no game art).

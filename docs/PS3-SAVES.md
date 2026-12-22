@@ -11,6 +11,10 @@ A PS3 save (user's RPCS3 file, BLES00504-LIST-0: PARAM.SFO + SAVE1.DAT, stored d
   "SUB_TITLE: DETAIL"). The game has **one save slot** (SaveManager.SAVE_FILE = /saves/save0.sav): an import replaces it.
 - PS3-only data: challenge `reach_70` and counter `gamer_score`; ChallengeManager:load only reads the challenges it knows, so
   they're ignored. Save version 3.0 and profile version 5.0 on both. A retail console's save would need decrypting first.
-- Launcher "Restore" isn't the way to import it: it replaces the achievements folder too.
-- Status: converted file sent to the user (wwof-ps3-save-converted.zip); not yet loaded in the game. An "Import PS3 save"
-  button is simple (no compression, unlike Bourne).
+- **Launcher: Saves > Import PS3 save...** (22 Dec, installer/ps3_save.py, after 007's 0.4.6 import): pick SAVE1.DAT or a .zip of
+  its folder; refused while the game runs; the save is read through and checked (both versions, every value) before anything is
+  replaced; asks, showing both saves' names; backs up first (..._before-ps3-import.zip); ps3_import.json labels the save.
+  Differences from 007: the whole save comes over (007's checkpoint can't), and no key (RPCS3 keeps this one unencrypted).
+- Encrypted saves (from a console) are refused with a message: this game's secure file ID isn't known. 007's decryption code
+  would work with it.
+- Status: import tested on the user's files outside the game (import, backup, restore); a PS3 save not yet loaded in the game.

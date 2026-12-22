@@ -51,6 +51,12 @@ translator has the same change. Native 0314 (diagnostic) deleted.
 they stay, F9 dump at scale 2. A/B tests of 22 Dec: SCALED_HALF_PIXEL=guest is white (expected), VPOS_CENTRE=1 reported the
 same (probably run in the same window, so not a valid test).
 
+### Launcher: Import PS3 save (22 Dec 20:00, user: "follow the same logic as qos"; on main, after v0.1.6-test1's tag)
+
+installer/ps3_save.py + Saves > Import PS3 save..., from 007's 0.4.6: see docs/PS3-SAVES.md. Launcher only (no game rebuild).
+Tested with the user's real PS3 and port saves on the stand-in Tk; not seen on screen, and the imported save not yet loaded in
+the game. For 0.1.7, not in 0.1.6-test1.
+
 ### Test release 0.1.6-test1 (prepared 22 Dec 19:45, user: "a test release first with just the fixes from tonight")
 
 SDK 0046 (4K vertical lines) + native 0314 (1440p bars) only, SDK bundle wwof16. **Naming:** version_key makes "-testN" newer

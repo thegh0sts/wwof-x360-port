@@ -3065,3 +3065,37 @@ TEXT.update({
 TEXT.update({
     'Enhancements': ('Verbesserungen', 'Améliorations', 'Mejoras', 'Potenziamenti'),
 })
+
+# Import PS3 save (22 Dec; after 007's).
+TEXT.update({
+    'Import PS3 save...':
+        ('PS3-Spielstand importieren...', 'Importer une sauvegarde PS3...', 'Importar partida de PS3...', 'Importa salvataggio PS3...'),
+    'Import PS3 save':
+        ('PS3-Spielstand importieren', 'Importer une sauvegarde PS3', 'Importar partida de PS3', 'Importa salvataggio PS3'),
+    'PS3 save':
+        ('PS3-Spielstand', 'Sauvegarde PS3', 'Partida de PS3', 'Salvataggio PS3'),
+    'From the PS3 save {save}':
+        ('Aus dem PS3-Spielstand {save}', 'De la sauvegarde PS3 {save}', 'De la partida de PS3 {save}', 'Dal salvataggio PS3 {save}'),
+    "Couldn't import the save: {error}":
+        ('Der Spielstand konnte nicht importiert werden: {error}', "Impossible d'importer la sauvegarde : {error}", 'No se pudo importar la partida: {error}', 'Impossibile importare il salvataggio: {error}'),
+    "Couldn't read the save: {error}":
+        ('Der Spielstand konnte nicht gelesen werden: {error}', 'Impossible de lire la sauvegarde : {error}', 'No se pudo leer la partida: {error}', 'Impossibile leggere il salvataggio: {error}'),
+    'That folder has several saves of the game ({folders}): choose one of them.':
+        ('Dieser Ordner enthält mehrere Spielstände des Spiels ({folders}): Wähle einen davon.', 'Ce dossier contient plusieurs sauvegardes du jeu ({folders}) : choisissez-en une.', 'Esa carpeta tiene varias partidas del juego ({folders}): elige una de ellas.', 'Quella cartella contiene più salvataggi del gioco ({folders}): scegline uno.'),
+    "There's no PS3 save in {folder}: choose SAVE1.DAT in the game's save folder (in RPCS3: dev_hdd0\\home\\00000001\\savedata\\BLES00504-LIST-0 or similar), or a .zip of that folder.":
+        ('In {folder} ist kein PS3-Spielstand: Wähle SAVE1.DAT im Spielstandordner des Spiels (in RPCS3: dev_hdd0\\home\\00000001\\savedata\\BLES00504-LIST-0 oder ähnlich) oder eine .zip dieses Ordners.', "Il n'y a pas de sauvegarde PS3 dans {folder} : choisissez SAVE1.DAT dans le dossier de sauvegarde du jeu (dans RPCS3 : dev_hdd0\\home\\00000001\\savedata\\BLES00504-LIST-0 ou similaire), ou un .zip de ce dossier.", 'No hay ninguna partida de PS3 en {folder}: elige SAVE1.DAT en la carpeta de partidas del juego (en RPCS3: dev_hdd0\\home\\00000001\\savedata\\BLES00504-LIST-0 o similar) o un .zip de esa carpeta.', "In {folder} non c'è un salvataggio PS3: scegli SAVE1.DAT nella cartella dei salvataggi del gioco (in RPCS3: dev_hdd0\\home\\00000001\\savedata\\BLES00504-LIST-0 o simile), oppure un .zip di quella cartella."),
+    'Choose the PS3 save: its SAVE1.DAT, or a .zip of it':
+        ('PS3-Spielstand wählen: seine SAVE1.DAT oder eine .zip davon', 'Choisissez la sauvegarde PS3 : son SAVE1.DAT, ou un .zip de celle-ci', 'Elige la partida de PS3: su SAVE1.DAT o un .zip de ella', 'Scegli il salvataggio PS3: il suo SAVE1.DAT, oppure un .zip'),
+    '{file} is encrypted, as on a PS3 console. Only saves from RPCS3, or already decrypted, can be imported.':
+        ('{file} ist verschlüsselt, wie auf einer PS3-Konsole. Nur Spielstände aus RPCS3 oder bereits entschlüsselte lassen sich importieren.', '{file} est chiffré, comme sur une console PS3. Seules les sauvegardes de RPCS3, ou déjà déchiffrées, peuvent être importées.', '{file} está cifrado, como en una consola PS3. Solo se pueden importar partidas de RPCS3 o ya descifradas.', '{file} è cifrato, come su una console PS3. Si possono importare solo i salvataggi di RPCS3 o già decifrati.'),
+    "{file} isn't a PS3 save of Wanted: Weapons of Fate.":
+        ('{file} ist kein PS3-Spielstand von Wanted: Weapons of Fate.', "{file} n'est pas une sauvegarde PS3 de Wanted: Weapons of Fate.", '{file} no es una partida de PS3 de Wanted: Weapons of Fate.', '{file} non è un salvataggio PS3 di Wanted: Weapons of Fate.'),
+    "{file} is incomplete or damaged, so it wasn't imported.":
+        ('{file} ist unvollständig oder beschädigt und wurde nicht importiert.', "{file} est incomplet ou endommagé et n'a pas été importé.", '{file} está incompleto o dañado, así que no se ha importado.', '{file} è incompleto o danneggiato, quindi non è stato importato.'),
+    'Replace your save with the PS3 save?\n\nPS3 save: {new}\nYour save: {current}\n\nThe game has only one save, so all of it is replaced: progress, rewards, challenges and the in-game options. Your achievements stay.\n\nYour current save is backed up first, so you can go back to it.':
+        ('Deinen Spielstand durch den PS3-Spielstand ersetzen?\n\nPS3-Spielstand: {new}\nDein Spielstand: {current}\n\nDas Spiel hat nur einen Spielstand, daher wird alles ersetzt: Fortschritt, Belohnungen, Herausforderungen und die Optionen im Spiel. Deine Erfolge bleiben.\n\nDein aktueller Spielstand wird vorher gesichert, damit du zu ihm zurückkehren kannst.', "Remplacer votre sauvegarde par la sauvegarde PS3 ?\n\nSauvegarde PS3 : {new}\nVotre sauvegarde : {current}\n\nLe jeu n'a qu'une sauvegarde, tout est donc remplacé : progression, récompenses, défis et options du jeu. Vos succès restent.\n\nVotre sauvegarde actuelle est d'abord copiée, pour que vous puissiez y revenir.", '¿Sustituir tu partida por la de PS3?\n\nPartida de PS3: {new}\nTu partida: {current}\n\nEl juego solo tiene una partida, así que se sustituye todo: progreso, recompensas, desafíos y las opciones del juego. Tus logros se quedan.\n\nAntes se hace una copia de tu partida actual, para que puedas volver a ella.', 'Sostituire il tuo salvataggio con quello PS3?\n\nSalvataggio PS3: {new}\nIl tuo salvataggio: {current}\n\nIl gioco ha un solo salvataggio, quindi viene sostituito tutto: progressi, ricompense, sfide e opzioni di gioco. I tuoi obiettivi restano.\n\nPrima viene fatto un backup del salvataggio attuale, così puoi tornare a quello.'),
+    'Imported {name}.':
+        ('{name} wurde importiert.', '{name} a été importée.', 'Se ha importado {name}.', '{name} è stato importato.'),
+    'none':
+        ('keiner', 'aucune', 'ninguna', 'nessuno'),
+})
