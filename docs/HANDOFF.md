@@ -51,6 +51,12 @@ translator has the same change. Native 0314 (diagnostic) deleted.
 they stay, F9 dump at scale 2. A/B tests of 22 Dec: SCALED_HALF_PIXEL=guest is white (expected), VPOS_CENTRE=1 reported the
 same (probably run in the same window, so not a valid test).
 
+### Release 0.1.7 (prepared 22 Dec 20:25, user: "release as 0.1.7")
+
+VERSION, GAME_VERSION and WWOF_RELEASE 0.1.7 (installs rebuild), SDK bundle wwof16 (already on the "sdk" release). Contents: SDK
+0046 (4K lines), native 0314 (1440p bars), Import PS3 save; the encrypted-save message names Apollo Save Tool. Notes
+docs/releases/0.1.7.md. Tag push is the user's. After publishing: close issue #11.
+
 ### Launcher: Import PS3 save (22 Dec 20:00, user: "follow the same logic as qos"; on main, after v0.1.6-test1's tag)
 
 installer/ps3_save.py + Saves > Import PS3 save..., from 007's 0.4.6: see docs/PS3-SAVES.md. Launcher only (no game rebuild).

@@ -39,9 +39,9 @@ from wwof_installer import (ACCENT, ACCENT_HOVER, APP_NAME, BG, EDGE, WARN, KNOB
                            exe_name, FG, HEAD_FONT, LAUNCHER_HOME, ON_ACCENT, open_path, plugin_glob, TITLE_FONT, TITLE_TEXT,
                            InstallView, install_info_path, make_root, start_game, supported_editions)
 
-VERSION = "0.1.6-test1"
+VERSION = "0.1.7"
 # The last launcher version that changed the game itself: installs built before it are asked to rebuild.
-GAME_VERSION = "0.1.6-test1"
+GAME_VERSION = "0.1.7"
 RELEASES_API = "https://api.github.com/repos/thegh0sts/wwof-x360-port/releases/latest"
 RELEASES_URL = "https://github.com/thegh0sts/wwof-x360-port/releases/latest"
 # The release file "Download and update" fetches: the Windows launcher, or the Linux one (the GitHub workflow's
@@ -2960,8 +2960,9 @@ class SettingsView(tk.Frame):
         "no_save": "There's no PS3 save in {folder}: choose SAVE1.DAT in the game's save folder (in RPCS3: "
                    "dev_hdd0\\home\\00000001\\savedata\\BLES00504-LIST-0 or similar), or a .zip of that folder.",
         "several": "That folder has several saves of the game ({folders}): choose one of them.",
-        "encrypted": "{file} is encrypted, as on a PS3 console. Only saves from RPCS3, or already decrypted, can be "
-                     "imported.",
+        "encrypted": "{file} is encrypted, as saves copied from a PS3 console are. Decrypt it first, for example with "
+                     "Apollo Save Tool (free; it also runs in RPCS3): HDD Saves, your save, Decrypt save game. Then "
+                     "import the decrypted SAVE1.DAT.",
         "not_wanted": "{file} isn't a PS3 save of Wanted: Weapons of Fate.",
         "damaged": "{file} is incomplete or damaged, so it wasn't imported.",
         "read": "Couldn't read the save: {error}",
