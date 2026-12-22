@@ -51,6 +51,12 @@ translator has the same change. Native 0314 (diagnostic) deleted.
 they stay, F9 dump at scale 2. A/B tests of 22 Dec: SCALED_HALF_PIXEL=guest is white (expected), VPOS_CENTRE=1 reported the
 same (probably run in the same window, so not a valid test).
 
+### Launcher: test builds get only test updates (22 Dec 20:35, user; on main after v0.1.7's tag)
+
+latest_release: a version with a hyphen (a test build) looks at the pre-releases (newest vX.Y.Z-... tag; "sdk" ignored), a full
+release at releases/latest as before. So a test build is **not** offered full releases: testers move to one by downloading it.
+Builds up to and including 0.1.6-test1 still use releases/latest. Checked against the live releases.
+
 ### Release 0.1.7 (prepared 22 Dec 20:25, user: "release as 0.1.7")
 
 VERSION, GAME_VERSION and WWOF_RELEASE 0.1.7 (installs rebuild), SDK bundle wwof16 (already on the "sdk" release). Contents: SDK

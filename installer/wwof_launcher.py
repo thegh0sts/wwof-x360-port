@@ -465,13 +465,34 @@ def version_key(tag):
     return tuple(nums[:3]) + (int(digits) if digits else 0,)
 
 
+def is_test_build(version):
+    """A test build's version or tag has a hyphen (0.1.7-test1); launcher.yml makes those pre-releases."""
+    return "-" in version
+
+
+def newest_test_release(releases):
+    """The newest published test build in GitHub's list of releases, or None. The "sdk" release (the SDK bundles) is a
+    pre-release too: only version tags count."""
+    tests = [r for r in releases if r.get("prerelease") and not r.get("draft")
+             and re.fullmatch(r"v\d+(\.\d+)+-.+", r.get("tag_name") or "")]
+    return max(tests, key=lambda r: version_key(r["tag_name"]), default=None)
+
+
 def latest_release(timeout=5):
-    """(tag, page URL, WantedWeaponsOfFate.exe download URL or None) of the newest GitHub release, or None."""
-    req = urllib.request.Request(RELEASES_API, headers={"Accept": "application/vnd.github+json",
-                                                        "User-Agent": f"WantedWeaponsOfFatePC-launcher/{VERSION}"})
+    """(tag, page URL, WantedWeaponsOfFate.exe download URL or None) of the newest GitHub release, or None.
+    A test build only looks at pre-releases, a full release only at full releases (user, 22 Dec; releases/latest leaves
+    out pre-releases and drafts)."""
+    test = is_test_build(VERSION)
+    url = RELEASES_API.rsplit("/", 1)[0] + "?per_page=50" if test else RELEASES_API
+    req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
+                                               "User-Agent": f"WantedWeaponsOfFatePC-launcher/{VERSION}"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             data = json.loads(r.read().decode("utf-8"))
+        if test:
+            data = newest_test_release(data)
+            if data is None:
+                return None
         exe = next((a.get("browser_download_url") for a in data.get("assets", [])
                     if a.get("name", "").lower() == UPDATE_ASSET.lower()), None)
         return data["tag_name"], data.get("html_url") or RELEASES_URL, exe
