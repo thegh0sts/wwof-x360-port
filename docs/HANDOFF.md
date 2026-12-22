@@ -51,11 +51,14 @@ translator has the same change. Native 0314 (diagnostic) deleted.
 they stay, F9 dump at scale 2. A/B tests of 22 Dec: SCALED_HALF_PIXEL=guest is white (expected), VPOS_CENTRE=1 reported the
 same (probably run in the same window, so not a valid test).
 
-### Launcher: test builds get only test updates (22 Dec 20:35, user; on main after v0.1.7's tag)
+### Launcher: "Offer test builds" (22 Dec 20:50, user; on main after v0.1.7's tag, for 0.1.8)
 
-latest_release: a version with a hyphen (a test build) looks at the pre-releases (newest vX.Y.Z-... tag; "sdk" ignored), a full
-release at releases/latest as before. So a test build is **not** offered full releases: testers move to one by downloading it.
-Builds up to and including 0.1.6-test1 still use releases/latest. Checked against the live releases.
+Game setup > Updates > Offer test builds (setting test_updates, off; on from the start in a test build): on = the newest of all
+published version tags, pre-releases included ("sdk" and drafts ignored); off = releases/latest (full releases). The setting
+decides, not the build it runs in (replaces 3fc481e's rule). Switching it looks again at once.
+**Naming, from now on: a test build is named after the release it's for** (0.1.8-test1, -test2, then 0.1.8): version_key ranks
+letters after the hyphen below the release (until 0.1.7's launcher they ranked above it, hence 0.1.6-test1). Set VERSION,
+GAME_VERSION and WWOF_RELEASE to it; the tag must match. Checked against the live releases and made-up ones.
 
 ### Release 0.1.7 (prepared 22 Dec 20:25, user: "release as 0.1.7")
 
@@ -70,7 +73,7 @@ installer/ps3_save.py + Saves > Import PS3 save..., from 007's 0.4.6: see docs/P
 
 ### Test release 0.1.6-test1 (prepared 22 Dec 19:45, user: "a test release first with just the fixes from tonight")
 
-SDK 0046 (4K vertical lines) + native 0314 (1440p bars) only, SDK bundle wwof16. **Naming:** version_key makes "-testN" newer
+SDK 0046 (4K vertical lines) + native 0314 (1440p bars) only, SDK bundle wwof16. **Naming (then; see "Offer test builds" for the rule since):** version_key makes "-testN" newer
 than its base, so test builds are named after the last release (0.1.6-test1 > 0.1.6, < 0.1.7: testers are offered 0.1.7);
 "0.1.7-test1" would count as newer than 0.1.7. **Published 22 Dec; the tester verified both
 fixes** (4K lines, 1440p bars; via the user, 20:23). launcher.yml now drafts tags with a hyphen as pre-releases (releases/latest

@@ -410,6 +410,7 @@ DEFAULTS = {
     "hide_achievements": "off",
     # The act and game mode on the player's Discord profile (user, 14 Dec; src/discord_presence.cpp).
     "discord_presence": True,
+    "test_updates": "-" in VERSION,  # offer test builds as updates; on from the start in a test build
     # Gameplay Enhancements (the game's cheat codes) always on (user, 14 Dec; src/cheats.cpp). Off by default.
     "cheat_health_improvement": False,
     "cheat_super_weapons": False,
@@ -453,7 +454,8 @@ DEFAULTS = {
 # --------------------------------------------------------------------------
 
 def version_key(tag):
-    """'v0.1.0-1' -> (0, 1, 0, 1): numbers to compare; anything else in the tag counts as 0."""
+    """Numbers to compare: 'v0.1.0' -> (0, 1, 0, 1, 0). A build number after it is newer ('v0.1.0-1' -> (0, 1, 0, 1, 1)), a
+    test build is older than the release it's for ('v0.1.8-test2' -> (0, 1, 8, 0, 2)). Anything else counts as 0."""
     tag = tag.strip().lstrip("vV")
     main, _, build = tag.partition("-")
     nums = []
@@ -462,35 +464,29 @@ def version_key(tag):
         nums.append(int(digits) if digits else 0)
     nums += [0] * (3 - len(nums))
     digits = "".join(c for c in build if c.isdigit())
-    return tuple(nums[:3]) + (int(digits) if digits else 0,)
+    released = 0 if any(c.isalpha() for c in build) else 1
+    return tuple(nums[:3]) + (released, int(digits) if digits else 0)
 
 
-def is_test_build(version):
-    """A test build's version or tag has a hyphen (0.1.7-test1); launcher.yml makes those pre-releases."""
-    return "-" in version
+def newest_release(releases):
+    """The newest published release in GitHub's list, test builds included, or None. Test builds (v0.1.7-test1) are
+    pre-releases, and so is "sdk" (the SDK bundles): only version tags count. Drafts don't."""
+    found = [r for r in releases if not r.get("draft") and re.fullmatch(r"v\d+(\.\d+)+(-.+)?", r.get("tag_name") or "")]
+    return max(found, key=lambda r: version_key(r["tag_name"]), default=None)
 
 
-def newest_test_release(releases):
-    """The newest published test build in GitHub's list of releases, or None. The "sdk" release (the SDK bundles) is a
-    pre-release too: only version tags count."""
-    tests = [r for r in releases if r.get("prerelease") and not r.get("draft")
-             and re.fullmatch(r"v\d+(\.\d+)+-.+", r.get("tag_name") or "")]
-    return max(tests, key=lambda r: version_key(r["tag_name"]), default=None)
-
-
-def latest_release(timeout=5):
+def latest_release(tests=False, timeout=5):
     """(tag, page URL, WantedWeaponsOfFate.exe download URL or None) of the newest GitHub release, or None.
-    A test build only looks at pre-releases, a full release only at full releases (user, 22 Dec; releases/latest leaves
-    out pre-releases and drafts)."""
-    test = is_test_build(VERSION)
-    url = RELEASES_API.rsplit("/", 1)[0] + "?per_page=50" if test else RELEASES_API
+    tests: Game setup's "Offer test builds" (user, 22 Dec): test builds count too. Without it releases/latest, which
+    leaves out pre-releases and drafts."""
+    url = RELEASES_API.rsplit("/", 1)[0] + "?per_page=50" if tests else RELEASES_API
     req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
                                                "User-Agent": f"WantedWeaponsOfFatePC-launcher/{VERSION}"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             data = json.loads(r.read().decode("utf-8"))
-        if test:
-            data = newest_test_release(data)
+        if tests:
+            data = newest_release(data)
             if data is None:
                 return None
         exe = next((a.get("browser_download_url") for a in data.get("assets", [])
@@ -2066,6 +2062,10 @@ class SettingsView(tk.Frame):
         self._buttons_in(row, [(tr("Check for updates"), lambda: self.check_updates(manual=True))])
         # An update's details: the new version, Download and update, What's new.
         self.update_row = row.extra()
+        self._toggle(page, "test_updates", "Offer test builds",
+                     "Also offers test builds as updates: early versions with new fixes to try before everyone gets them. "
+                     "They can have new problems. Full releases are still offered.")
+        self.vars["test_updates"].trace_add("write", lambda *_: self._test_updates_changed())
         self._section(page, "Help")
         row = self._row(page, "Open logs", "If the game crashes or misbehaves: the logs show what happened, and a "
                         "crash report gathers them into one file to send with a bug report.")
@@ -2795,15 +2795,16 @@ class SettingsView(tk.Frame):
             pass
 
     def check_updates(self, manual):
-        result = {}
-        threading.Thread(target=lambda: result.update(found=latest_release(), done=True), daemon=True).start()
+        result = self._update_check = {}  # a newer check makes an older one's answer moot (_poll_update)
+        tests = bool(self.vars["test_updates"].get())
+        threading.Thread(target=lambda: result.update(found=latest_release(tests), done=True), daemon=True).start()
         if manual:
             self.status.set(tr("Checking for updates..."))
         self.after(300, self._poll_update, result, manual, 40)
 
     def _poll_update(self, result, manual, tries):
         try:
-            if not self.winfo_exists():
+            if not self.winfo_exists() or result is not self._update_check:
                 return
             if not result.get("done"):
                 if tries > 0:
@@ -2822,6 +2823,20 @@ class SettingsView(tk.Frame):
                                 else tr("Couldn't reach GitHub to check for updates."))
         except tk.TclError:
             pass
+
+    def _test_updates_changed(self):
+        """Offer test builds was switched: what was offered no longer counts, so take it down and look again."""
+        if self._update_shown:
+            self._update_shown = False
+            if not (self.needs_rebuild or self.exe_mismatch):  # else it says "Reinstall needed", update or not
+                self.idle_status = tr("Ready to play")
+            self.update_link.configure(text=tr("Check for updates"), font=("Segoe UI", 9))
+            self.update_link.bind("<Button-1>", lambda _e: self.check_updates(manual=True))
+            for row in (self.update_row, self.play_update):
+                for child in row.winfo_children():
+                    child.destroy()
+                row.configure(height=1)  # an emptied frame keeps its old size
+        self.check_updates(manual=True)
 
     def _show_update(self, tag, url, exe_url=None):
         """An update (007's, 13 Dec): the sidebar's version box says so (it opens Game setup), and Game setup's

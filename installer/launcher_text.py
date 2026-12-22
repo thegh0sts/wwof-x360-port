@@ -3099,3 +3099,11 @@ TEXT.update({
     'none':
         ('keiner', 'aucune', 'ninguna', 'nessuno'),
 })
+
+# Offer test builds (22 Dec).
+TEXT.update({
+    'Offer test builds':
+        ('Testversionen anbieten', 'Proposer les versions de test', 'Ofrecer versiones de prueba', 'Proponi le versioni di prova'),
+    'Also offers test builds as updates: early versions with new fixes to try before everyone gets them. They can have new problems. Full releases are still offered.':
+        ('Bietet auch Testversionen als Updates an: frühe Versionen mit neuen Korrekturen, bevor sie alle bekommen. Sie können neue Probleme haben. Vollständige Versionen werden weiterhin angeboten.', "Propose aussi les versions de test comme mises à jour : des versions anticipées avec de nouvelles corrections, à essayer avant tout le monde. Elles peuvent avoir de nouveaux problèmes. Les versions complètes restent proposées.", 'Ofrece también versiones de prueba como actualizaciones: versiones anticipadas con correcciones nuevas, antes de que lleguen a todos. Pueden tener problemas nuevos. Las versiones completas se siguen ofreciendo.', 'Propone anche le versioni di prova come aggiornamenti: versioni anticipate con nuove correzioni, prima che arrivino a tutti. Possono avere nuovi problemi. Le versioni complete vengono comunque proposte.'),
+})
