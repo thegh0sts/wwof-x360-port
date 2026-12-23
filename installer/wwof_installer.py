@@ -2144,6 +2144,24 @@ def dark_title_bar(window):
         put(34, 0x000000)  # border
     except (AttributeError, OSError, tk.TclError, ValueError):
         pass
+    plain_title_bar(window)
+
+
+def plain_title_bar(window):
+    """Windows: no icon and no name in the title bar, only its buttons (user, 23 Dec). The window keeps both, so the taskbar
+    and Alt+Tab still show them: only their drawing is turned off (SetWindowThemeAttribute, WTA_NONCLIENT, with
+    WTNCA_NODRAWCAPTION | WTNCA_NODRAWICON). Does nothing elsewhere or if Windows refuses; Linux window managers draw
+    their own bars."""
+    if not IS_WINDOWS:
+        return
+    try:
+        hwnd = ctypes.c_void_p(ctypes.windll.user32.GetParent(window.winfo_id()) or window.winfo_id())
+        options = (ctypes.c_uint32 * 2)(0x1 | 0x2, 0x1 | 0x2)  # WTA_OPTIONS: flags, mask
+        ctypes.windll.uxtheme.SetWindowThemeAttribute(hwnd, 1, ctypes.byref(options), ctypes.sizeof(options))
+        # Redraw the frame: SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED.
+        ctypes.windll.user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x1 | 0x2 | 0x4 | 0x10 | 0x20)
+    except (AttributeError, OSError, tk.TclError, ValueError):
+        pass
 
 
 _ART = {}

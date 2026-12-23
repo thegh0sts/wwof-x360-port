@@ -51,6 +51,11 @@ translator has the same change. Native 0314 (diagnostic) deleted.
 they stay, F9 dump at scale 2. A/B tests of 22 Dec: SCALED_HALF_PIXEL=guest is white (expected), VPOS_CENTRE=1 reported the
 same (probably run in the same window, so not a valid test).
 
+### Launcher: no icon or name in the title bar (23 Dec 19:15, user; after 0.1.7, for 0.1.8)
+
+wwof_installer.plain_title_bar (called by dark_title_bar, so the installer screen too): SetWindowThemeAttribute hides both in
+the bar only; the taskbar and Alt+Tab keep them. Windows only. Not seen on screen yet.
+
 ### Launcher: "Offer test builds" (22 Dec 20:50, user; in 0.1.7, which was re-tagged for it before it was published)
 
 Game setup > Updates > Offer test builds (setting test_updates, off; on from the start in a test build): on = the newest of all
