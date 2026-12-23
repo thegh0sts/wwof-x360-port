@@ -68,7 +68,9 @@ release), **SDK bundle wwof17** (not uploaded to the `sdk` release yet), OWN_PAT
   the name lists all 22 (Selector.MANY). Rows use Off / On as 007's. New settings: Pop-up position, Box opacity.
 - **Installer:** 007's one page (Your disc / Your folder cards). It stays in its own language; the game's language is a row
   on it, starting from the installed game's on a reinstall.
-- Left out (007 has them, not asked): Copy report, desktop shortcut repair, saves backup before a new build.
+- **Copy report** (user, 10:41): Game setup > Help > Report a problem. `installer/problem_report.py` and report_text from 007:
+  versions, PC, changed settings, a recent crash, the end of game.log; folders, names and addresses taken out.
+- Left out (007 has them, not asked): desktop shortcut repair, saves backup before a new build.
 - **Checking the launcher in the cloud:** a real Tk works: `uv run --python 3.12 --no-project` under `xvfb-run` (its fonts are
   plain bitmaps). Every page and tab in en/de/fr/es/it, ratio changes, search, Show changed, reset, updates, install run.
 

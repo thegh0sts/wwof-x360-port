@@ -31,10 +31,12 @@ from tkinter import font as tkfont
 import editions
 import launcher_text
 import launcher_ui as ui
+import problem_report
 import ps3_save
 import xex_achievements
 from launcher_text import tr, tr_label
 from wwof_installer import (APP_NAME, IS_WINDOWS, LAUNCHER_HOME, InstallView, clean_env, data_home, desktop_dir,
+                            hardware_summary,
                             install_info_path, make_root, open_path, plugin_glob, start_game, supported_editions)
 
 VERSION = "0.1.7"
@@ -845,6 +847,67 @@ def save_crash_report(info) -> Path:
         for p in files:
             z.write(p, p.name)
     return out
+
+
+# Kept in the settings file but not a choice of the player's.
+NOT_REPORTED = ("language", "launcher_language")
+
+
+def changed_settings(s) -> list:
+    """"name: value" for every launcher setting that isn't at its default, by its name in settings.json."""
+    out = []
+    for key, default in DEFAULTS.items():
+        value = s.get(key, default)
+        if value == default or key in NOT_REPORTED:
+            continue
+        out.append(f"{key}: {value}")
+    return out
+
+
+def report_text(info, s, screen, kept=()) -> str:
+    """What a bug report needs, short enough to paste into one (user, 24 Dec): the versions, the PC, the settings that
+    were changed and the end of the last log. In English whatever the launcher's language, and without anything
+    personal (problem_report.py's clean). kept: "name = value" for settings the game takes from wwof.toml instead."""
+    edition = install_edition(info)
+    gpus = vulkan_gpus()
+    used = game_gpu(s.get("gpu", "Auto"))
+    card = f"{used[0]}, {used[1] / 2 ** 30:.0f} GB" if used else "no Vulkan graphics card found"
+    others = [g for g in gpus if not used or g != used[0]]
+    lines = [
+        "Wanted: Weapons of Fate - problem report",
+        f"Launcher {VERSION}, game built with {built_version(info)}",
+        f"Disc: {edition.name} (media ID {edition.media_id})" if edition else "Disc: unknown",
+        f"Game language: {game_language(s, info)}",
+        f"System: {problem_report.system_name()}",
+        f"PC: {hardware_summary()}",
+        f"Graphics: {card}" + (f" (also: {', '.join(others)})" if others else ""),
+        "Screen: {} x {}".format(*screen) + (f", {monitor_count()} screens" if monitor_count() > 1 else ""),
+    ]
+    mismatch = exe_mismatch(info)
+    if mismatch:
+        lines.append(f"The game program isn't this install's: found {mismatch[0] or 'an unmarked build'}, "
+                     f"expected {mismatch[1]}")
+    lines += ["", "Changed settings:"] + ([f"- {x}" for x in changed_settings(s)] or ["- none"])
+    if kept:
+        lines += ["", "Taken from wwof.toml instead of the launcher:"] + [f"- {x}" for x in kept]
+
+    log = logs_dir(info) / "game.log"
+    log = log if log.is_file() else None
+    crashes = sorted((Path(info["exe"]).parent / "logs").glob("crash-*.txt"), key=lambda p: p.stat().st_mtime)
+    # Only a crash of the session the log is from, not one from weeks ago.
+    if crashes and (log is None or crashes[-1].stat().st_mtime > log.stat().st_mtime - 600):
+        crash = [x[:problem_report.LINE_LENGTH] for x in problem_report.read_end(crashes[-1])[:40]]
+        lines += ["", "Crash:", "```"] + crash + ["```"]
+    if log is None:
+        lines += ["", "No log: the game hasn't been started from the launcher yet."]
+    else:
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(log.stat().st_mtime))
+        lines += ["", f"End of {log.name}, {when}:", "```"] + problem_report.log_head(log) + ["..."] + \
+            problem_report.log_end(log) + ["```"]
+    folders = [info.get("root"), info.get("exe"), Path(info["exe"]).parent, info.get("game"),
+               user_data_dir(info), documents_dir(), desktop_dir(), LAUNCHER_HOME, Path.home(),
+               s.get("last_source")]
+    return problem_report.clean("\n".join(lines), folders) + "\n"
 
 
 # --------------------------------------------------------------------------
@@ -1851,10 +1914,13 @@ class SettingsView(ui.Shell):
         if launcher_text.language() != "en":
             self._remark(page, tr("Translated by AI, not yet checked by native speakers."))
         self._section(page, "Help")
-        row = self._row(page, "Logs", "What happened, if the game misbehaves.",
-                        "If the game crashes or misbehaves: the logs show what happened, and a crash report gathers "
-                        "them into one file to send with a bug report.")
-        row.buttons((tr("Open logs"), self.open_logs), (tr("Save crash report"), self.crash_report))
+        row = self._row(page, "Logs", "What happened, if the game misbehaves.")
+        row.buttons((tr("Open logs"), self.open_logs))
+        row = self._row(page, "Report a problem", "Copy the report into your message, or attach the crash report.",
+                        "Copy report has your version, PC, changed settings and the end of the last log. Folders, "
+                        "names and network addresses are taken out. Save crash report puts the full logs and any crash "
+                        "dump in one file on your desktop; that one isn't cleaned.")
+        row.buttons((tr("Copy report"), self.copy_report), (tr("Save crash report"), self.crash_report))
         self._toggle(page, "detailed_logs", "Detailed logs", "Only when a developer asks for them.",
                      "The renderer's status lines every 10 seconds instead of every minute. Turn on when a developer "
                      "asks for logs. Each start begins a new log; the one before is kept as game.previous.log.")
@@ -2624,6 +2690,22 @@ class SettingsView(ui.Shell):
             return None
         self.achievement_images.append(icon)
         return icon
+
+    def copy_report(self):
+        try:
+            kept, values = self._toml_preview()
+        except (OSError, KeyError, ValueError, IndexError):
+            kept, values = [], {}
+        try:
+            words = report_text(self.info, dict(self.collect()), screen_size(self),
+                                [f"{n} = {values.get(n, '?')}" for n in kept])
+            self.clipboard_clear()
+            self.clipboard_append(words)
+            self.update_idletasks()
+        except (OSError, tk.TclError) as e:
+            messagebox.showerror(tr("Copy report"), tr("Couldn't copy the report: {error}", error=e))
+            return
+        self.status.set(tr("Report copied. Paste it into your bug report."))
 
     def crash_report(self):
         try:

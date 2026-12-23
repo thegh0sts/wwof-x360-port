@@ -87,6 +87,7 @@ def tr_label(label):
 # The same English with another meaning: (context, English).
 CONTEXT = {
     ("monitor", "Display"): ('Bildschirm', 'Écran', 'Pantalla', 'Schermo'),
+    ("monitor", "Display"): ('Bildschirm', 'Écran', 'Pantalla', 'Schermo'),
     ("column", "Save"): ("Spielstand", "Sauvegarde", "Partida", "Salvataggio"),
 }
 
@@ -3801,4 +3802,38 @@ TEXT.update({
         '{render} vers {output}, sans limite.',
         '{render} a {output}, sin límite.',
         '{render} a {output}, senza limite.'),
+})
+
+# Copy report (24 Dec, 007's).
+TEXT.update({
+    'Report a problem': (
+        'Problem melden',
+        'Signaler un problème',
+        'Informar de un problema',
+        'Segnala un problema'),
+    'Copy the report into your message, or attach the crash report.': (
+        'Füge den kopierten Bericht in deine Nachricht ein oder hänge den Absturzbericht an.',
+        'Collez le rapport copié dans votre message, ou joignez le rapport de plantage.',
+        'Pega el informe copiado en tu mensaje o adjunta el informe de error.',
+        'Incolla il rapporto copiato nel tuo messaggio, oppure allega il rapporto di arresto anomalo.'),
+    "Copy report has your version, PC, changed settings and the end of the last log. Folders, names and network addresses are taken out. Save crash report puts the full logs and any crash dump in one file on your desktop; that one isn't cleaned.": (
+        'Der kopierte Bericht enthält deine Version, deinen PC, geänderte Einstellungen und das Ende des letzten Protokolls. Ordner, Namen und Netzwerkadressen werden entfernt. „Absturzbericht speichern“ legt die vollständigen Protokolle und einen eventuellen Absturzabzug in einer Datei auf dem Desktop ab; daraus wird nichts entfernt.',
+        "Le rapport copié contient votre version, votre PC, les réglages modifiés et la fin du dernier journal. Les dossiers, les noms et les adresses réseau sont retirés. « Enregistrer un rapport de plantage » met les journaux complets et l'éventuel vidage mémoire dans un fichier sur votre bureau ; rien n'y est retiré.",
+        'El informe copiado incluye tu versión, tu PC, los ajustes cambiados y el final del último registro. Se quitan las carpetas, los nombres y las direcciones de red. «Guardar informe de error» pone los registros completos y el posible volcado de memoria en un archivo en el escritorio; de ese no se quita nada.',
+        "Il rapporto copiato contiene la versione, il PC, le impostazioni modificate e la fine dell'ultimo log. Cartelle, nomi e indirizzi di rete vengono tolti. «Salva rapporto di arresto anomalo» mette i log completi e l'eventuale dump in un file sul desktop; da quello non viene tolto nulla."),
+    'Report copied. Paste it into your bug report.': (
+        'Bericht kopiert. Füge ihn in deine Fehlermeldung ein.',
+        'Rapport copié. Collez-le dans votre signalement.',
+        'Informe copiado. Pégalo en tu aviso de error.',
+        'Rapporto copiato. Incollalo nella tua segnalazione.'),
+    'Copy report': (
+        'Bericht kopieren',
+        'Copier le rapport',
+        'Copiar informe',
+        'Copia rapporto'),
+    "Couldn't copy the report: {error}": (
+        'Der Bericht konnte nicht kopiert werden: {error}',
+        'Impossible de copier le rapport : {error}',
+        'No se pudo copiar el informe: {error}',
+        'Impossibile copiare il rapporto: {error}'),
 })
