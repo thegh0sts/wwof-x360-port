@@ -51,6 +51,27 @@ translator has the same change. Native 0314 (diagnostic) deleted.
 they stay, F9 dump at scale 2. A/B tests of 22 Dec: SCALED_HALF_PIXEL=guest is white (expected), VPOS_CENTRE=1 reported the
 same (probably run in the same window, so not a valid test).
 
+### 007's launcher design, FPS overlay and achievement pop-up (24 Dec 10:20, user: "copy ... from QOS", "keep the wanted colour theme")
+
+Not built or tried on Windows yet. For 0.1.8: **a game change** (GAME_VERSION and WWOF_RELEASE go up with VERSION at the
+release), **SDK bundle wwof17** (not uploaded to the `sdk` release yet), OWN_PATCHES wf49.
+
+- **Renderer:** native 0315 (007's 0123: hint image in a storage buffer) and 0316 (007's 0126 on our tree):
+  `native-plugin/overlay_panels.h` draws the overlay and the pop-up on the CPU (Inter, `overlay_font.h`, made by
+  `tools/make_overlay_font.py`), the present pass lays them over. New game settings `--popup_position` (1-6) and
+  `--overlay_opacity` (50-100) in wwof_app.h. All patches apply on a clean 67aacb2; native.cpp, present.cpp, draw.cpp and
+  host_stats.cpp syntax-checked; panels drawn and looked at in the cloud.
+- **Launcher:** `installer/launcher_ui.py` is 007's shared look with one palette, Wanted's black and gold (no light theme or
+  sun/moon button). Pages Settings, Saves, Achievements, Credits; tabs as before. The Play page, the sidebar, the poster
+  art (`installer/art`, `tools/make_launcher_art.py`) and the old controls are gone. Kept: opens at Game setup, launcher
+  language, Offer test builds (an update shows as a card), 16:10 and 21:9 lists (Selector.set_labels). Play as: a click on
+  the name lists all 22 (Selector.MANY). Rows use Off / On as 007's. New settings: Pop-up position, Box opacity.
+- **Installer:** 007's one page (Your disc / Your folder cards). It stays in its own language; the game's language is a row
+  on it, starting from the installed game's on a reinstall.
+- Left out (007 has them, not asked): Copy report, desktop shortcut repair, saves backup before a new build.
+- **Checking the launcher in the cloud:** a real Tk works: `uv run --python 3.12 --no-project` under `xvfb-run` (its fonts are
+  plain bitmaps). Every page and tab in en/de/fr/es/it, ratio changes, search, Show changed, reset, updates, install run.
+
 ### Launcher: no icon or name in the title bar (23 Dec 19:15, user; after 0.1.7, for 0.1.8)
 
 wwof_installer.plain_title_bar (called by dark_title_bar, so the installer screen too): SetWindowThemeAttribute hides both in

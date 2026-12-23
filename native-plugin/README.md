@@ -12,3 +12,8 @@ old rule), 0203 MSAA off (opt-in, `BOTS_GFX_MSAA_OFF=1`; broke Blood Stone's pic
 Patch-by-patch notes: project docs `007/HANDOFF.md`, `bloodstone/HANDOFF.md` and `claude/patches.md`.
 
 WWOF's own renderer patches, when needed, start at 0300 so the copied numbers stay as they are.
+
+- 0315 the menu hint image in its own storage buffer (007's 0123); 0316 the FPS overlay and the achievement pop-up with
+  a real font (007's 0126): `overlay_panels.h` here draws them on the CPU (font: `overlay_font.h`, Inter, SIL Open Font
+  License, made by `tools/make_overlay_font.py`) and the present pass lays them over the frame. `--overlay_opacity`,
+  `--popup_position`.

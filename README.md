@@ -112,6 +112,8 @@ This project is under the GNU GPL v3 ([LICENSE](LICENSE)).
   work.
 - [Skullburglar](https://github.com/nlwstein/skullburglar) by nlwstein: the native Vulkan renderer, SDK patches and
   crash reporting (BSD 3-Clause, [licenses/skullburglar-LICENSE.txt](licenses/skullburglar-LICENSE.txt)).
+- [Inter](https://github.com/rsms/inter): the typeface of the FPS overlay and the achievement pop-ups (SIL Open Font
+  License, [licenses/Inter-LICENSE.txt](licenses/Inter-LICENSE.txt)).
 - AMD FidelityFX: FSR 1 and CAS in the presenter.
 - The launcher, build scripts and shared patches come from this author's
   [007: Quantum of Solace](https://github.com/thegh0sts/007-QOS-X360-PORT),

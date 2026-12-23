@@ -14,7 +14,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 SDK_FOLDER="${1:-$HOME/rexglue-src-wwof/rexglue-sdk/out/install/linux-amd64}"
 # Name of the bundled SDK: as SDK_BUNDLE in build_installer.bat (bump both when the SDK or the native renderer's
 # patches change), so existing installs replace their SDK on the next install.
-SDK_BUNDLE="rexglue-sdk-0.10.1-wwof16-linux-amd64.tar.gz"
+SDK_BUNDLE="rexglue-sdk-0.10.1-wwof17-linux-amd64.tar.gz"
 PYTHON="${PYTHON:-python3}"
 
 if ! ls "$SDK_FOLDER"/lib/librexgpu-native*.so >/dev/null 2>&1; then
@@ -49,7 +49,7 @@ echo "Installing PyInstaller (first time only) ..."
 
 echo "Building the installer ..."
 "$PYTHON" -m PyInstaller --noconfirm --onefile --windowed --name WantedWeaponsOfFate \
-  --add-data "payload:payload" --add-data "icon.png:." --add-data "icon.ico:." --add-data "art:art" wwof_launcher.py
+  --add-data "payload:payload" --add-data "icon.png:." --add-data "icon.ico:." wwof_launcher.py
 
 echo
 echo "Done: $(pwd)/dist/WantedWeaponsOfFate"

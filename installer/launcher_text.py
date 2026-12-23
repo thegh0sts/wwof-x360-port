@@ -86,6 +86,7 @@ def tr_label(label):
 
 # The same English with another meaning: (context, English).
 CONTEXT = {
+    ("monitor", "Display"): ('Bildschirm', 'Écran', 'Pantalla', 'Schermo'),
     ("column", "Save"): ("Spielstand", "Sauvegarde", "Partida", "Salvataggio"),
 }
 
@@ -3106,4 +3107,698 @@ TEXT.update({
         ('Testversionen anbieten', 'Proposer les versions de test', 'Ofrecer versiones de prueba', 'Proponi le versioni di prova'),
     'Also offers test builds as updates: early versions with new fixes to try before everyone gets them. They can have new problems. Full releases are still offered.':
         ('Bietet auch Testversionen als Updates an: frühe Versionen mit neuen Korrekturen, bevor sie alle bekommen. Sie können neue Probleme haben. Vollständige Versionen werden weiterhin angeboten.', "Propose aussi les versions de test comme mises à jour : des versions anticipées avec de nouvelles corrections, à essayer avant tout le monde. Elles peuvent avoir de nouveaux problèmes. Les versions complètes restent proposées.", 'Ofrece también versiones de prueba como actualizaciones: versiones anticipadas con correcciones nuevas, antes de que lleguen a todos. Pueden tener problemas nuevos. Las versiones completas se siguen ofreciendo.', 'Propone anche le versioni di prova come aggiornamenti: versioni anticipate con nuove correzioni, prima che arrivino a tutti. Possono avere nuovi problemi. Le versioni complete vengono comunque proposte.'),
+})
+
+# 007's layout (24 Dec): its short lines under the settings, and Wanted's own.
+TEXT.update({
+    'The typeface of the FPS overlay and the achievement pop-ups. SIL Open Font License.': (
+        'Die Schrift der FPS-Anzeige und der Erfolgsmeldungen. SIL Open Font License.',
+        'La police du compteur FPS et des notifications de succès. SIL Open Font License.',
+        'La tipografía del contador de FPS y de los avisos de logros. SIL Open Font License.',
+        'Il carattere del contatore FPS e degli avvisi degli obiettivi. SIL Open Font License.'),
+    'Top left': (
+        'Oben links',
+        'En haut à gauche',
+        'Arriba a la izquierda',
+        'In alto a sinistra'),
+    'Top': (
+        'Oben',
+        'En haut',
+        'Arriba',
+        'In alto'),
+    'Top right': (
+        'Oben rechts',
+        'En haut à droite',
+        'Arriba a la derecha',
+        'In alto a destra'),
+    'Bottom left': (
+        'Unten links',
+        'En bas à gauche',
+        'Abajo a la izquierda',
+        'In basso a sinistra'),
+    'Bottom': (
+        'Unten',
+        'En bas',
+        'Abajo',
+        'In basso'),
+    'Bottom right': (
+        'Unten rechts',
+        'En bas à droite',
+        'Abajo a la derecha',
+        'In basso a destra'),
+    'Your install': (
+        'Deine Installation',
+        'Votre installation',
+        'Tu instalación',
+        'La tua installazione'),
+    'Saves and settings stay when you install again.': (
+        'Spielstände und Einstellungen bleiben beim erneuten Installieren erhalten.',
+        'Les sauvegardes et les réglages restent quand vous réinstallez.',
+        'Las partidas y los ajustes se conservan al volver a instalar.',
+        'Salvataggi e impostazioni restano quando reinstalli.'),
+    'Original look': (
+        'Originales Aussehen',
+        "Aspect d'origine",
+        'Aspecto original',
+        'Aspetto originale'),
+    'Changes are heard the next time the game starts.': (
+        'Änderungen sind ab dem nächsten Spielstart zu hören.',
+        "Les changements s'entendent au prochain démarrage du jeu.",
+        'Los cambios se oyen la próxima vez que se inicie el juego.',
+        'Le modifiche si sentono al prossimo avvio del gioco.'),
+    'In the game': (
+        'Im Spiel',
+        'Dans le jeu',
+        'En el juego',
+        'Nel gioco'),
+    'The buttons on screen change with the device you use.': (
+        'Die Tasten auf dem Bildschirm richten sich nach dem Gerät, das du benutzt.',
+        'Les boutons affichés changent selon le périphérique que vous utilisez.',
+        'Los botones en pantalla cambian según el dispositivo que uses.',
+        'I tasti a schermo cambiano in base al dispositivo che usi.'),
+    'Backups': (
+        'Sicherungen',
+        'Copies de sauvegarde',
+        'Copias de seguridad',
+        'Backup'),
+    'Back up before you import or restore. A copy is also made on its own before every import. Double-click a save to open its folder.': (
+        'Sichere, bevor du importierst oder wiederherstellst. Vor jedem Import wird auch automatisch eine Kopie angelegt. Doppelklicke auf einen Spielstand, um seinen Ordner zu öffnen.',
+        "Faites une copie avant d'importer ou de restaurer. Une copie est aussi faite automatiquement avant chaque importation. Double-cliquez sur une sauvegarde pour ouvrir son dossier.",
+        'Haz una copia antes de importar o restaurar. También se hace una automáticamente antes de cada importación. Haz doble clic en una partida para abrir su carpeta.',
+        'Fai un backup prima di importare o ripristinare. Una copia viene fatta anche in automatico prima di ogni importazione. Fai doppio clic su un salvataggio per aprirne la cartella.'),
+    'Unlocked as you play': (
+        'Beim Spielen freigeschaltet',
+        'Débloqués en jouant',
+        'Se desbloquean al jugar',
+        'Sbloccati giocando'),
+    "Kept on this PC. They can't be earned while a cheat is on.": (
+        'Werden auf diesem PC gespeichert. Solange ein Cheat an ist, lassen sie sich nicht freischalten.',
+        "Conservés sur ce PC. Ils ne peuvent pas être obtenus tant qu'une triche est activée.",
+        'Se guardan en este PC. No se pueden conseguir mientras haya un truco activado.',
+        'Restano su questo PC. Non si possono ottenere mentre un trucco è attivo.'),
+    'Trademarks': (
+        'Marken',
+        'Marques',
+        'Marcas',
+        'Marchi'),
+    'The logo videos at start-up.': (
+        'Die Logo-Videos beim Start.',
+        'Les vidéos des logos au démarrage.',
+        'Los vídeos de logotipos del inicio.',
+        "I video dei loghi all'avvio."),
+    'Shown when you unlock one.': (
+        'Erscheinen, wenn du einen freischaltest.',
+        'Affichées quand vous en débloquez un.',
+        'Aparecen cuando desbloqueas uno.',
+        'Compaiono quando ne sblocchi uno.'),
+    'Pop-up position': (
+        'Position der Pop-ups',
+        'Position des notifications',
+        'Posición de los avisos',
+        'Posizione dei popup'),
+    'Where on the screen it shows.': (
+        'Wo auf dem Bildschirm sie erscheinen.',
+        "À quel endroit de l'écran elle s'affiche.",
+        'En qué parte de la pantalla aparece.',
+        'In che punto dello schermo compare.'),
+    'At the bottom it can cover subtitles for a moment.': (
+        'Unten kann es kurz Untertitel verdecken.',
+        'En bas, elle peut masquer un instant les sous-titres.',
+        'Abajo puede tapar los subtítulos un momento.',
+        'In basso può coprire per un attimo i sottotitoli.'),
+    "Your profile shows what you're playing.": (
+        'Dein Profil zeigt, was du spielst.',
+        'Votre profil montre à quoi vous jouez.',
+        'Tu perfil muestra a qué estás jugando.',
+        'Il tuo profilo mostra a cosa stai giocando.'),
+    'Clearing makes the next start build it again, a few seconds longer.': (
+        'Nach dem Leeren wird er beim nächsten Start neu erstellt; der dauert dann ein paar Sekunden länger.',
+        'Une fois vidé, il est recréé au prochain démarrage, qui dure quelques secondes de plus.',
+        'Al borrarla, se vuelve a crear en el siguiente inicio, que tarda unos segundos más.',
+        'Se la svuoti, viene ricreata al prossimo avvio, che dura qualche secondo in più.'),
+    'Game settings file': (
+        'Einstellungsdatei des Spiels',
+        'Fichier de réglages du jeu',
+        'Archivo de ajustes del juego',
+        'File delle impostazioni del gioco'),
+    'Settings changed in the game are kept.': (
+        'Im Spiel geänderte Einstellungen bleiben erhalten.',
+        'Les réglages modifiés dans le jeu sont conservés.',
+        'Los ajustes cambiados en el juego se conservan.',
+        'Le impostazioni cambiate nel gioco vengono mantenute.'),
+    'Logs': (
+        'Protokolle',
+        'Journaux',
+        'Registros',
+        'Log'),
+    'What happened, if the game misbehaves.': (
+        'Was passiert ist, falls das Spiel Probleme macht.',
+        "Ce qui s'est passé, si le jeu se comporte mal.",
+        'Lo que ha pasado, si el juego falla.',
+        'Cosa è successo, se il gioco dà problemi.'),
+    'Only when a developer asks for them.': (
+        'Nur, wenn ein Entwickler danach fragt.',
+        'Seulement si un développeur les demande.',
+        'Solo cuando los pida un desarrollador.',
+        'Solo quando li chiede uno sviluppatore.'),
+    'Borderless is quick to Alt+Tab out of.': (
+        'Randlos wechselst du mit Alt+Tab schnell heraus.',
+        'Sans bordure : on en sort vite avec Alt+Tab.',
+        'Sin bordes permite salir rápido con Alt+Tab.',
+        'Senza bordi si esce rapidamente con Alt+Tab.'),
+    'Stops tearing.': (
+        'Verhindert Tearing.',
+        "Évite les déchirures de l'image.",
+        'Evita que la imagen se parta.',
+        "Evita lo strappo dell'immagine."),
+    'Render resolution': (
+        'Renderauflösung',
+        'Définition de rendu',
+        'Resolución de renderizado',
+        'Risoluzione di rendering'),
+    'What the renderer draws the game at.': (
+        'Die Auflösung, in der der Renderer das Spiel zeichnet.',
+        'La définition à laquelle le moteur dessine le jeu.',
+        'La resolución a la que el renderizador dibuja el juego.',
+        'La risoluzione a cui il renderer disegna il gioco.'),
+    'Smooths jagged edges.': (
+        'Glättet gezackte Kanten.',
+        'Lisse les bords crénelés.',
+        'Suaviza los bordes dentados.',
+        'Ammorbidisce i bordi seghettati.'),
+    'SMAA is the sharper of the two. FXAA is lighter and a little softer.': (
+        'SMAA ist das schärfere der beiden. FXAA ist sparsamer und etwas weicher.',
+        'SMAA est le plus net des deux. FXAA est plus léger et un peu plus doux.',
+        'SMAA es el más nítido de los dos. FXAA es más ligero y algo más suave.',
+        "SMAA è il più nitido dei due. FXAA è più leggero e un po' più morbido."),
+    'Shown in the top left corner.': (
+        'Erscheint oben links.',
+        'Affiché en haut à gauche.',
+        'Aparece arriba a la izquierda.',
+        'Compare in alto a sinistra.'),
+    'Detailed adds frame times, GPU, CPU, memory, resolutions and scaling in a box.': (
+        'Detailliert zeigt zusätzlich Bildzeiten, GPU, CPU, Speicher, Auflösungen und Skalierung in einem Kasten.',
+        "Détaillé ajoute dans un cadre les temps par image, le GPU, le CPU, la mémoire, les résolutions et la mise à l'échelle.",
+        'Detallado añade en un recuadro los tiempos por imagen, GPU, CPU, memoria, resoluciones y escalado.',
+        'Dettagliato aggiunge in un riquadro i tempi per fotogramma, GPU, CPU, memoria, risoluzioni e ridimensionamento.'),
+    'Box opacity': (
+        'Deckkraft des Kastens',
+        'Opacité du cadre',
+        'Opacidad del recuadro',
+        'Opacità del riquadro'),
+    'How solid the box behind the numbers is.': (
+        'Wie deckend der Kasten hinter den Zahlen ist.',
+        'À quel point le cadre derrière les chiffres est opaque.',
+        'Lo opaco que es el recuadro detrás de los números.',
+        'Quanto è opaco il riquadro dietro i numeri.'),
+    'Brightness': (
+        'Helligkeit',
+        'Luminosité',
+        'Brillo',
+        'Luminosità'),
+    'Sharper floors and walls at an angle.': (
+        'Schärfere Böden und Wände bei schrägem Blick.',
+        'Sols et murs plus nets vus de biais.',
+        'Suelos y paredes más nítidos en ángulo.',
+        'Pavimenti e pareti più nitidi di sbieco.'),
+    'Auto picks for your PC.': (
+        'Auto wählt passend zu deinem PC.',
+        'Auto choisit selon votre PC.',
+        'Auto elige según tu PC.',
+        'Auto sceglie in base al tuo PC.'),
+    'Auto follows Windows.': (
+        'Auto richtet sich nach Windows.',
+        'Auto suit Windows.',
+        'Auto sigue a Windows.',
+        'Auto segue Windows.'),
+    'Raise if the sound crackles.': (
+        'Erhöhen, wenn der Ton knackt.',
+        'À augmenter si le son grésille.',
+        'Súbelo si el sonido crepita.',
+        "Aumentalo se l'audio gracchia."),
+    'Speech clearer over gunfire and music.': (
+        'Sprache deutlicher über Schüssen und Musik.',
+        'Voix plus claires malgré les tirs et la musique.',
+        'Voces más claras sobre disparos y música.',
+        'Voci più chiare sopra spari e musica.'),
+    "No sound while you're in another window.": (
+        'Kein Ton, während du in einem anderen Fenster bist.',
+        'Pas de son quand vous êtes dans une autre fenêtre.',
+        'Sin sonido mientras estás en otra ventana.',
+        "Nessun suono mentre sei in un'altra finestra."),
+    'The buttons on screen follow it.': (
+        'Die Tasten auf dem Bildschirm richten sich danach.',
+        'Les boutons affichés le suivent.',
+        'Los botones en pantalla lo siguen.',
+        'I tasti a schermo lo seguono.'),
+    'Extra stick dead zone': (
+        'Zusätzliche Stick-Totzone',
+        'Zone morte supplémentaire des sticks',
+        'Zona muerta adicional de los sticks',
+        'Zona morta aggiuntiva delle levette'),
+    "On top of the game's own.": (
+        'Zusätzlich zu der des Spiels.',
+        'En plus de celle du jeu.',
+        'Además de la del propio juego.',
+        'In aggiunta a quella del gioco.'),
+    'DualShock 4 and DualSense only.': (
+        'Nur DualShock 4 und DualSense.',
+        'DualShock 4 et DualSense uniquement.',
+        'Solo DualShock 4 y DualSense.',
+        'Solo DualShock 4 e DualSense.'),
+    'Gyro sensitivity': (
+        'Gyro-Empfindlichkeit',
+        'Sensibilité du gyroscope',
+        'Sensibilidad del giroscopio',
+        'Sensibilità del giroscopio'),
+    'Mouse sensitivity': (
+        'Mausempfindlichkeit',
+        'Sensibilité de la souris',
+        'Sensibilidad del ratón',
+        'Sensibilità del mouse'),
+    'Built on': (
+        'Basiert auf',
+        'Basé sur',
+        'Basado en',
+        'Basato su'),
+    'Reset {tab}': (
+        '{tab} zurücksetzen',
+        'Réinitialiser {tab}',
+        'Restablecer {tab}',
+        'Ripristina {tab}'),
+    'Saves folder': (
+        'Spielstandordner',
+        'Dossier des sauvegardes',
+        'Carpeta de partidas',
+        'Cartella dei salvataggi'),
+    'On this PC': (
+        'Auf diesem PC',
+        'Sur ce PC',
+        'En este PC',
+        'Su questo PC'),
+    'Back up puts your saves in one zip. Restore puts a backup back, and keeps a copy of what was there.': (
+        '„Sichern“ packt deine Spielstände in eine ZIP-Datei. „Wiederherstellen“ holt eine Sicherung zurück und behält eine Kopie des vorherigen Stands.',
+        "« Sauvegarder » met vos sauvegardes dans un zip. « Restaurer » remet une copie en place et garde une copie de ce qu'il y avait.",
+        '«Hacer copia» mete tus partidas en un zip. «Restaurar» vuelve a poner una copia y guarda otra de lo que había.',
+        "«Backup» mette i salvataggi in uno zip. «Ripristina» rimette un backup e conserva una copia di ciò che c'era."),
+    'Bring your progress over from the PS3 version.': (
+        'Hol deinen Fortschritt aus der PS3-Version herüber.',
+        'Récupérez votre progression de la version PS3.',
+        'Trae tu progreso de la versión de PS3.',
+        'Porta qui i progressi della versione PS3.'),
+    'Find a setting': (
+        'Einstellung suchen',
+        'Chercher un réglage',
+        'Buscar un ajuste',
+        "Cerca un'opzione"),
+    '{output}, {fps} FPS.': (
+        '{output}, {fps} FPS.',
+        '{output}, {fps} FPS.',
+        '{output}, {fps} FPS.',
+        '{output}, {fps} FPS.'),
+    '{render} to {output}, {fps} FPS.': (
+        '{render} auf {output}, {fps} FPS.',
+        '{render} vers {output}, {fps} FPS.',
+        '{render} a {output}, {fps} FPS.',
+        '{render} a {output}, {fps} FPS.'),
+    'This PC': (
+        'Dieser PC',
+        'Ce PC',
+        'Este PC',
+        'Questo PC'),
+    'Saved as you change them. Used the next time the game starts.': (
+        'Änderungen werden sofort gespeichert und gelten ab dem nächsten Spielstart.',
+        'Enregistrés dès que vous les changez. Utilisés au prochain démarrage du jeu.',
+        'Se guardan al cambiarlos. Se usan la próxima vez que se inicie el juego.',
+        'Salvate appena le cambi. Usate al prossimo avvio del gioco.'),
+    'Nothing found. Try another word.': (
+        'Nichts gefunden. Versuch ein anderes Wort.',
+        'Rien trouvé. Essayez un autre mot.',
+        'No se ha encontrado nada. Prueba con otra palabra.',
+        "Nessun risultato. Prova con un'altra parola."),
+    'The display the game opens on.': (
+        'Der Bildschirm, auf dem das Spiel startet.',
+        "L'écran sur lequel le jeu s'ouvre.",
+        'La pantalla en la que se abre el juego.',
+        'Lo schermo su cui si apre il gioco.'),
+    "The display the game opens on, in Windows' order (Settings > System > Display numbers them).": (
+        'Der Bildschirm, auf dem das Spiel startet, in der Reihenfolge von Windows (Einstellungen > System > Bildschirm nummeriert sie).',
+        "L'écran sur lequel le jeu s'ouvre, dans l'ordre de Windows (Paramètres > Système > Écran les numérote).",
+        'La pantalla en la que se abre el juego, en el orden de Windows (Configuración > Sistema > Pantalla las numera).',
+        "Lo schermo su cui si apre il gioco, nell'ordine di Windows (Impostazioni > Sistema > Schermo li numera)."),
+    'How the picture is scaled to your screen.': (
+        'Wie das Bild auf deinen Bildschirm skaliert wird.',
+        "Comment l'image est mise à l'échelle de votre écran.",
+        'Cómo se escala la imagen a tu pantalla.',
+        "Come l'immagine viene adattata allo schermo."),
+    'The one the game runs on.': (
+        'Die, auf der das Spiel läuft.',
+        'Celle sur laquelle le jeu tourne.',
+        'La que usa el juego.',
+        'Quella su cui gira il gioco.'),
+    'You have {current}. Your saves and settings stay.': (
+        'Du hast {current}. Spielstände und Einstellungen bleiben erhalten.',
+        'Vous avez la {current}. Vos sauvegardes et réglages restent.',
+        'Tienes la {current}. Tus partidas y ajustes se conservan.',
+        'Hai la {current}. Salvataggi e impostazioni restano.'),
+    'Saved {file} to {folder}.\n\nTo put it back, use Restore on this page.': (
+        '{file} wurde in {folder} gespeichert.\n\nZum Zurückholen nimm „Wiederherstellen“ auf dieser Seite.',
+        '{file} enregistré dans {folder}.\n\nPour le remettre, utilisez « Restaurer » sur cette page.',
+        '{file} se ha guardado en {folder}.\n\nPara volver a ponerla, usa «Restaurar» en esta página.',
+        '{file} salvato in {folder}.\n\nPer rimetterlo, usa «Ripristina» in questa pagina.'),
+    'Saved games': (
+        'Gespeicherte Spiele',
+        'Parties sauvegardées',
+        'Partidas guardadas',
+        'Partite salvate'),
+    'Playing at {render}': (
+        'Spiel in {render}',
+        'Jeu en {render}',
+        'Juego a {render}',
+        'Gioco a {render}'),
+    'Results for “{query}”': (
+        'Ergebnisse für „{query}“',
+        'Résultats pour « {query} »',
+        'Resultados de «{query}»',
+        'Risultati per «{query}»'),
+    'Show all': (
+        'Alle anzeigen',
+        'Tout afficher',
+        'Mostrar todo',
+        'Mostra tutto'),
+    'Show changed ({n})': (
+        'Geänderte ({n})',
+        'Modifiés ({n})',
+        'Cambiados ({n})',
+        'Modificate ({n})'),
+    'Install again': (
+        'Neu installieren',
+        'Réinstaller',
+        'Reinstalar',
+        'Reinstalla'),
+    'Locate install': (
+        'Installation suchen',
+        'Localiser',
+        'Buscar instalación',
+        'Trova installazione'),
+    "Use the launcher's": (
+        'Die des Launchers nutzen',
+        'Utiliser ceux du lanceur',
+        'Usar los del lanzador',
+        'Usa quelle del launcher'),
+    '{version} is available': (
+        '{version} ist verfügbar',
+        '{version} est disponible',
+        '{version} está disponible',
+        '{version} è disponibile'),
+    'Open folder': (
+        'Ordner öffnen',
+        'Ouvrir le dossier',
+        'Abrir carpeta',
+        'Apri cartella'),
+    'Back up': (
+        'Sichern',
+        'Sauvegarder',
+        'Hacer copia',
+        'Backup'),
+    'Restore': (
+        'Wiederherstellen',
+        'Restaurer',
+        'Restaurar',
+        'Ripristina'),
+    'Import': (
+        'Importieren',
+        'Importer',
+        'Importar',
+        'Importa'),
+    'Game build': (
+        'Spiel-Build',
+        'Version du jeu',
+        'Versión del juego',
+        'Build del gioco'),
+    'The game draws at {render} and the picture is shown at {output}, one to one.': (
+        'Das Spiel zeichnet in {render}, und das Bild wird in {output} gezeigt, eins zu eins.',
+        "Le jeu dessine en {render} et l'image est affichée en {output}, à l'identique.",
+        'El juego dibuja a {render} y la imagen se muestra a {output}, uno a uno.',
+        "Il gioco disegna a {render} e l'immagine viene mostrata a {output}, uno a uno."),
+    'The game draws at {render} and the picture is shown at {output}, scaled with {scaling}.': (
+        'Das Spiel zeichnet in {render}, und das Bild wird mit {scaling} auf {output} skaliert.',
+        "Le jeu dessine en {render} et l'image est affichée en {output}, mise à l'échelle avec {scaling}.",
+        'El juego dibuja a {render} y la imagen se muestra a {output}, escalada con {scaling}.',
+        "Il gioco disegna a {render} e l'immagine viene mostrata a {output}, scalata con {scaling}."),
+    'Changed settings': (
+        'Geänderte Einstellungen',
+        'Réglages modifiés',
+        'Ajustes cambiados',
+        'Impostazioni modificate'),
+    'Display {n}': (
+        'Bildschirm {n}',
+        'Écran {n}',
+        'Pantalla {n}',
+        'Schermo {n}'),
+    'Version {version} is out.': (
+        'Version {version} ist da.',
+        'La version {version} est sortie.',
+        'Ya está la versión {version}.',
+        'È uscita la versione {version}.'),
+    '{render} picture, shown at full size': (
+        'Bild in {render}, in voller Größe',
+        'Image {render}, affichée en taille réelle',
+        'Imagen de {render}, a tamaño completo',
+        'Immagine a {render}, a grandezza piena'),
+    '{render} picture, scaled to {output}': (
+        'Bild in {render}, auf {output} skaliert',
+        "Image {render}, mise à l'échelle en {output}",
+        'Imagen de {render}, escalada a {output}',
+        'Immagine a {render}, scalata a {output}'),
+    'Your disc': (
+        'Deine Disc',
+        'Votre disque',
+        'Tu disco',
+        'Il tuo disco'),
+    'Your folder': (
+        'Dein Ordner',
+        'Votre dossier',
+        'Tu carpeta',
+        'La tua cartella'),
+    'What the installer does': (
+        'Was der Installer macht',
+        "Ce que fait l'installateur",
+        'Qué hace el instalador',
+        "Cosa fa l'installer"),
+    'Source': (
+        'Quelle',
+        'Source',
+        'Origen',
+        'Origine'),
+    'An image of the disc, or a folder you extracted it into.': (
+        'Ein Image der Disc oder ein Ordner, in den du sie entpackt hast.',
+        "Une image du disque, ou un dossier où vous l'avez extrait.",
+        'Una imagen del disco o una carpeta en la que lo hayas extraído.',
+        "Un'immagine del disco, o una cartella in cui l'hai estratto."),
+    "The language of the game's speech, menus and subtitles, and of the launcher.": (
+        'Die Sprache der Sprachausgabe, Menüs und Untertitel des Spiels und des Launchers.',
+        'La langue des voix, des menus et des sous-titres du jeu, et du launcher.',
+        'El idioma de las voces, menús y subtítulos del juego, y del launcher.',
+        'La lingua del parlato, dei menu e dei sottotitoli del gioco, e del launcher.'),
+    'Installing': (
+        'Installation läuft',
+        'Installation en cours',
+        'Instalando',
+        'Installazione in corso'),
+    'Install the game': (
+        'Spiel installieren',
+        'Installer le jeu',
+        'Instalar el juego',
+        'Installa il gioco'),
+    'Choose folder': (
+        'Ordner wählen',
+        'Choisir un dossier',
+        'Elegir carpeta',
+        'Scegli cartella'),
+    'Keep this window open. You can use your PC meanwhile.': (
+        'Lass dieses Fenster offen. Du kannst deinen PC solange benutzen.',
+        'Gardez cette fenêtre ouverte. Vous pouvez utiliser votre PC en attendant.',
+        'Deja esta ventana abierta. Mientras tanto puedes usar el PC.',
+        'Tieni aperta questa finestra. Intanto puoi usare il PC.'),
+    'Change': (
+        'Ändern',
+        'Modifier',
+        'Cambiar',
+        'Cambia'),
+    'Extracted folder location': (
+        'Speicherort des entpackten Ordners',
+        'Emplacement du dossier extrait',
+        'Ubicación de la carpeta extraída',
+        'Posizione della cartella estratta'),
+    'Disc image location': (
+        'Speicherort des Disc-Images',
+        "Emplacement de l'image disque",
+        'Ubicación de la imagen de disco',
+        "Posizione dell'immagine del disco"),
+    'Ready to install': (
+        'Bereit zur Installation',
+        'Prêt à installer',
+        'Listo para instalar',
+        'Pronto per installare'),
+    'The game is built on this PC from your own disc.': (
+        'Das Spiel wird auf diesem PC aus deiner eigenen Disc erstellt.',
+        'Le jeu est compilé sur ce PC à partir de votre propre disque.',
+        'El juego se crea en este PC a partir de tu propio disco.',
+        'Il gioco viene creato su questo PC dal tuo disco.'),
+    'Choose another install location': (
+        'Wähle einen anderen Installationsort',
+        "Choisissez un autre emplacement d'installation",
+        'Elige otra ubicación de instalación',
+        "Scegli un'altra posizione di installazione"),
+    'Installed': (
+        'Installiert',
+        'Installé',
+        'Instalado',
+        'Installato'),
+    "The Xbox 360 emulator the SDK's runtime comes from.": (
+        'Der Xbox-360-Emulator, von dem die Laufzeit des SDK stammt.',
+        "L'émulateur Xbox 360 dont vient le moteur d'exécution du SDK.",
+        'El emulador de Xbox 360 del que procede el entorno de ejecución del SDK.',
+        "L'emulatore Xbox 360 da cui proviene il runtime dell'SDK."),
+    "Adapted from this author's 007: Quantum of Solace, Eat Lead and The Bourne Conspiracy ports.": (
+        'Angepasst aus den Ports dieses Autors von 007: Quantum of Solace, Eat Lead und The Bourne Conspiracy.',
+        'Adapté des portages de cet auteur : 007: Quantum of Solace, Eat Lead et The Bourne Conspiracy.',
+        'Adaptado de los ports de este autor de 007: Quantum of Solace, Eat Lead y The Bourne Conspiracy.',
+        'Adattato dai port di questo autore di 007: Quantum of Solace, Eat Lead e The Bourne Conspiracy.'),
+    'The defaults keep the picture as the game drew it in 2009.': (
+        'Die Standardwerte lassen das Bild so, wie das Spiel es 2009 gezeichnet hat.',
+        "Les réglages par défaut gardent l'image telle que le jeu la dessinait en 2009.",
+        'Los valores predeterminados mantienen la imagen como la dibujaba el juego en 2009.',
+        "Le impostazioni predefinite mantengono l'immagine come la disegnava il gioco nel 2009."),
+    'Not saved to your profile': (
+        'Nicht in deinem Profil gespeichert',
+        'Pas enregistré dans votre profil',
+        'No se guarda en tu perfil',
+        'Non salvato nel tuo profilo'),
+    'Turn them off and the game is as it was, with only what you earned yourself unlocked.': (
+        'Schalte sie aus, und das Spiel ist wie vorher: Nur was du selbst verdient hast, ist freigeschaltet.',
+        'Désactivez-les et le jeu redevient comme avant : seul ce que vous avez gagné vous-même est débloqué.',
+        'Desactívalos y el juego queda como estaba: solo con lo que hayas conseguido tú desbloqueado.',
+        "Disattivali e il gioco torna com'era, con sbloccato solo ciò che hai ottenuto tu."),
+    "The game's Gameplay Enhancements (its cheat codes), without entering a code. While any of the five is on, achievements can't be earned, as in the game.": (
+        'Die Gameplay-Verbesserungen des Spiels (seine Cheat-Codes), ohne einen Code einzugeben. Solange eine der fünf an ist, lassen sich wie im Spiel keine Erfolge verdienen.',
+        "Les améliorations de jeu (ses codes de triche), sans saisir de code. Tant que l'une des cinq est active, les succès ne peuvent pas être obtenus, comme dans le jeu.",
+        'Las mejoras de juego (sus códigos de trucos), sin introducir ningún código. Mientras alguna de las cinco esté activada, no se pueden conseguir logros, como en el juego.',
+        'I miglioramenti di gioco (i suoi codici trucco), senza inserire alcun codice. Finché uno dei cinque è attivo non si possono ottenere obiettivi, come nel gioco.'),
+    'Install again builds the game again from your disc image or extracted folder, after a problem or for another disc. Locate install uses a game already installed somewhere else, such as after moving it.': (
+        'Erneut installieren erstellt das Spiel neu aus deinem Disc-Image oder entpackten Ordner, nach einem Problem oder für eine andere Disc. Installation suchen nutzt ein Spiel, das schon woanders installiert ist, etwa nach dem Verschieben.',
+        "Réinstaller recompile le jeu depuis votre image disque ou votre dossier extrait, après un problème ou pour un autre disque. Localiser utilise un jeu déjà installé ailleurs, par exemple après l'avoir déplacé.",
+        'Instalar de nuevo vuelve a compilar el juego desde tu imagen de disco o carpeta extraída, tras un problema o para otro disco. Localizar usa un juego ya instalado en otro sitio, por ejemplo tras moverlo.',
+        "Reinstalla ricompila il gioco dall'immagine del disco o dalla cartella estratta, dopo un problema o per un altro disco. Individua usa un gioco già installato altrove, ad esempio dopo averlo spostato."),
+    'Kept so later starts are quicker.': (
+        'Wird behalten, damit spätere Starts schneller sind.',
+        'Conservé pour accélérer les démarrages suivants.',
+        'Se conserva para que los siguientes inicios sean más rápidos.',
+        'Conservata per rendere più rapidi gli avvii successivi.'),
+    "A setting changed in wwof.toml or in the game's debug menu is kept until you change it here. This puts all of the launcher's settings back at the next start.": (
+        'Eine in wwof.toml oder im Debug-Menü des Spiels geänderte Einstellung bleibt, bis du sie hier änderst. Dies setzt beim nächsten Start alle Einstellungen des Launchers wieder ein.',
+        "Un réglage modifié dans wwof.toml ou dans le menu de débogage du jeu est conservé jusqu'à ce que vous le changiez ici. Ceci remet tous les réglages du lanceur au prochain démarrage.",
+        'Un ajuste cambiado en wwof.toml o en el menú de depuración del juego se conserva hasta que lo cambies aquí. Esto vuelve a poner todos los ajustes del lanzador en el próximo inicio.',
+        "Un'impostazione modificata in wwof.toml o nel menu di debug del gioco resta finché non la cambi qui. Questo ripristina tutte le impostazioni del launcher al prossimo avvio."),
+    'Early versions with new fixes to try.': (
+        'Frühe Versionen mit neuen Korrekturen zum Ausprobieren.',
+        'Des versions préliminaires avec de nouveaux correctifs à essayer.',
+        'Versiones preliminares con nuevas correcciones para probar.',
+        'Versioni preliminari con nuove correzioni da provare.'),
+    "Your screen's shape.": (
+        'Die Form deines Bildschirms.',
+        'La forme de votre écran.',
+        'La forma de tu pantalla.',
+        'La forma del tuo schermo.'),
+    '16:10 and 21:9 (ultrawide) are experimental: the game draws a picture of that shape with the view narrowed or widened to match, and the menus and HUD spread to its edges.': (
+        '16:10 und 21:9 (Ultrawide) sind experimentell: Das Spiel zeichnet ein Bild in dieser Form, die Sicht wird passend verengt oder erweitert, und Menüs und HUD reichen bis an die Ränder.',
+        "16:10 et 21:9 (ultra-large) sont expérimentaux : le jeu dessine une image de cette forme, avec une vue rétrécie ou élargie en conséquence, et les menus et l'ATH s'étendent jusqu'aux bords.",
+        '16:10 y 21:9 (ultrapanorámico) son experimentales: el juego dibuja una imagen con esa forma, con la vista reducida o ampliada para ajustarse, y los menús y el HUD llegan hasta los bordes.',
+        "16:10 e 21:9 (ultrawide) sono sperimentali: il gioco disegna un'immagine di quella forma, con la visuale ristretta o allargata di conseguenza, e i menu e l'HUD arrivano fino ai bordi."),
+    'How much of the scene you see.': (
+        'Wie viel du von der Szene siehst.',
+        "L'étendue de la scène que vous voyez.",
+        'Cuánto ves de la escena.',
+        'Quanto vedi della scena.'),
+    'How far the view zooms in while you aim.': (
+        'Wie weit die Sicht beim Zielen heranzoomt.',
+        "L'ampleur du zoom quand vous visez.",
+        'Cuánto se acerca la vista al apuntar.',
+        'Quanto si avvicina la visuale mentre miri.'),
+    'Uncapped': (
+        'Unbegrenzt',
+        'Illimitée',
+        'Sin límite',
+        'Senza limite'),
+    '60 is the original.': (
+        '60 ist das Original.',
+        "60 est l'original.",
+        '60 es el original.',
+        "60 è l'originale."),
+    "60 is the original. 90, 120 and uncapped are new: report anything that runs too fast or too slow. With V-sync on, the frame rate stays at or below your screen's refresh rate.": (
+        '60 ist das Original. 90, 120 und unbegrenzt sind neu: Melde alles, was zu schnell oder zu langsam läuft. Mit V-Sync bleibt die Bildrate höchstens bei der Bildwiederholrate deines Bildschirms.',
+        "60 est l'original. 90, 120 et illimitée sont nouveaux : signalez tout ce qui va trop vite ou trop lentement. Avec la V-sync, la fréquence d'images ne dépasse pas celle de votre écran.",
+        '60 es el original. 90, 120 y sin límite son nuevos: avisa si algo va demasiado rápido o demasiado lento. Con V-sync, los fotogramas no superan la frecuencia de tu pantalla.',
+        "60 è l'originale. 90, 120 e senza limite sono nuovi: segnala tutto ciò che va troppo veloce o troppo lento. Con il V-sync, i fotogrammi non superano la frequenza del tuo schermo."),
+    'Sharper, a little slower.': (
+        'Schärfer, etwas langsamer.',
+        'Plus net, un peu plus lent.',
+        'Más nítido, algo más lento.',
+        "Più nitida, un po' più lenta."),
+    "The game's blur on fast movement.": (
+        'Die Unschärfe des Spiels bei schnellen Bewegungen.',
+        'Le flou du jeu lors des mouvements rapides.',
+        'El desenfoque del juego en los movimientos rápidos.',
+        'La sfocatura del gioco nei movimenti rapidi.'),
+    'The music that takes over during fights.': (
+        'Die Musik, die bei Kämpfen einsetzt.',
+        'La musique qui prend le relais pendant les combats.',
+        'La música que suena durante los combates.',
+        'La musica che parte durante i combattimenti.'),
+    "Off: the level's own music keeps playing through fights.": (
+        'Aus: Die Musik des Levels läuft auch in Kämpfen weiter.',
+        'Désactivé : la musique du niveau continue pendant les combats.',
+        'Desactivada: la música del nivel sigue sonando durante los combates.',
+        'Disattivata: la musica del livello continua anche durante i combattimenti.'),
+    'Curve sensitivity': (
+        'Kurven-Empfindlichkeit',
+        'Sensibilité de la courbe',
+        'Sensibilidad de la curva',
+        'Sensibilità della curva'),
+    'How far the mouse bends a curved bullet.': (
+        'Wie stark die Maus eine Kugel krümmt.',
+        'À quel point la souris courbe une balle.',
+        'Cuánto curva el ratón una bala.',
+        'Quanto il mouse curva un proiettile.'),
+    'Characters, game modes and the rest.': (
+        'Figuren, Spielmodi und der Rest.',
+        'Personnages, modes de jeu et le reste.',
+        'Personajes, modos de juego y lo demás.',
+        'Personaggi, modalità di gioco e il resto.'),
+    'From the next level or checkpoint load. Click the name for the list.': (
+        'Ab dem nächsten Level oder geladenen Kontrollpunkt. Klicke auf den Namen für die Liste.',
+        'Dès le prochain niveau ou point de contrôle chargé. Cliquez sur le nom pour la liste.',
+        'Desde el próximo nivel o punto de control que cargues. Haz clic en el nombre para ver la lista.',
+        "Dal prossimo livello o checkpoint caricato. Fai clic sul nome per l'elenco."),
+    "Choose the save's SAVE1.DAT or a zip of its folder. It replaces your save, act and checkpoint included; your current save is backed up first. An encrypted save from a real PS3 has to be decrypted first.": (
+        'Wähle SAVE1.DAT des Spielstands oder eine Zip-Datei seines Ordners. Er ersetzt deinen Spielstand samt Akt und Kontrollpunkt; dein aktueller wird vorher gesichert. Ein verschlüsselter Spielstand von einer echten PS3 muss erst entschlüsselt werden.',
+        "Choisissez le SAVE1.DAT de la sauvegarde ou un zip de son dossier. Elle remplace la vôtre, acte et point de contrôle compris ; votre sauvegarde actuelle est d'abord copiée. Une sauvegarde chiffrée d'une vraie PS3 doit d'abord être déchiffrée.",
+        'Elige el SAVE1.DAT de la partida o un zip de su carpeta. Sustituye tu partida, con acto y punto de control; antes se hace una copia de la actual. Una partida cifrada de una PS3 real hay que descifrarla primero.',
+        'Scegli il SAVE1.DAT del salvataggio o uno zip della sua cartella. Sostituisce il tuo, atto e checkpoint compresi; prima viene fatta una copia di quello attuale. Un salvataggio cifrato di una vera PS3 va prima decifrato.'),
+    'This window only. The game keeps its own.': (
+        'Nur dieses Fenster. Das Spiel behält seine eigene.',
+        'Cette fenêtre seulement. Le jeu garde la sienne.',
+        'Solo esta ventana. El juego conserva el suyo.',
+        'Solo questa finestra. Il gioco mantiene la sua.'),
+    '{output}, uncapped.': (
+        '{output}, unbegrenzt.',
+        '{output}, sans limite.',
+        '{output}, sin límite.',
+        '{output}, senza limite.'),
+    '{render} to {output}, uncapped.': (
+        '{render} auf {output}, unbegrenzt.',
+        '{render} vers {output}, sans limite.',
+        '{render} a {output}, sin límite.',
+        '{render} a {output}, senza limite.'),
 })

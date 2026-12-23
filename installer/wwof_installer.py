@@ -39,9 +39,11 @@ import zipfile
 from pathlib import Path
 
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox
+from tkinter import font as tkfont
 
 import editions
+import launcher_ui as ui
 from launcher_text import english, tr
 
 APP_NAME = "Wanted: Weapons of Fate"
@@ -1334,196 +1336,12 @@ class Installer:
 # UI
 # --------------------------------------------------------------------------
 
-# The launcher's look (user, 6 Dec): the colours of the user's "WANTED Weapons of Fate RECOMP" artwork, laid out as
-# 007's launcher 0.3.0 ("copy the layout of qos", 6 Dec 20:22): the artwork across the top (art/header_L.png in the
-# launcher, header_S.png in the installer: the logo on the left, the masked figure in the middle, room on the right;
-# PosterHeader), the settings on a lighter card (PANEL) under a row of tabs, and the buttons standing on the rusty
-# wall at the bottom (art/ground.png, GroundBar). tools/make_launcher_art.py makes the pictures from
-# tools/art/wanted_recomp.png. The logo's gold as the accent (#e9c63e, measured; #f7dc6e for hover and links), the
-# artwork's near-black browns for backgrounds, its rusty wall's browns (darkened) for fields and borders, the dust's
-# khaki for dim text and the mask's orange eyes (#f26a1f) for warnings. Headings, tabs and Play in Bahnschrift
-# (Windows' own condensed face, closest to the logo's lettering). Text on the accent is dark. Without the pictures the
-# title is plain text.
-TITLE_TEXT = "WANTED: WEAPONS OF FATE"
-TITLE_FONT = ("Bahnschrift SemiBold", 26)
-HEAD_FONT = "Bahnschrift SemiBold"
-ON_ACCENT = "#140e04"
-BG, FG, DIM, ACCENT, FIELD = "#0e0b07", "#f2e7d0", "#a9977a", "#e9c63e", "#ffffff"
-ACCENT_HOVER = "#f7dc6e"
-WARN = "#f26a1f"
-TAB_OFF = "#17110a"       # a closed tab: a shade off the background, darker than the card
-TAB_OFF_HOVER = "#21190f"
-GROUND_TOP, GROUND_BOTTOM = "#342618", "#140e08"  # art/ground.png's gradient, for widgets standing on it
-ON_GROUND = "#f2e7d0"     # text and outlines on the ground
-ON_GROUND_DIM = "#c9b89a" # quieter text on the ground
-GROUND_OFF = "#4a3a28"    # a button on the ground that can't be pressed yet
-KNOB = "#f2e7d0"          # a slider's knob outline (007's sliders, 7 Dec)
-TROUGH = "#3d2f1e"        # a slider's trough
-
-
 def language_word(name):
     """A language's name inside a sentence in the installer's language (lower case where that language writes it
     so: "solo in italiano", "uniquement en français")."""
     import launcher_text
     word = tr(name)
     return word.lower() if launcher_text.language() in ("fr", "es", "it") else word
-
-
-class SlimScrollbar(tk.Canvas):
-    """A vertical scroll bar in the launcher's style: a thin grey thumb on the panel's colour, lighter under the
-    mouse, blue while dragged; no arrows. Drop-in for ttk.Scrollbar: command=widget.yview, and the widget's
-    yscrollcommand=bar.set. A click on the track pages up or down."""
-
-    WIDTH = 12
-
-    def __init__(self, parent, command, bg):
-        super().__init__(parent, width=self.WIDTH, bg=bg, highlightthickness=0, bd=0)
-        self.command, self.first, self.last = command, 0.0, 1.0
-        self.thumb_colour, self.hover, self.dragging = "#5e4628", False, None
-        self.thumb = self.create_rectangle(0, 0, 0, 0, width=0)
-        self.bind("<Configure>", lambda e: self.draw())
-        self.bind("<Enter>", lambda e: self._hover(True))
-        self.bind("<Leave>", lambda e: self._hover(False))
-        self.bind("<ButtonPress-1>", self._press)
-        self.bind("<B1-Motion>", self._drag)
-        self.bind("<ButtonRelease-1>", self._release)
-
-    def set(self, first, last):
-        self.first, self.last = float(first), float(last)
-        self.draw()
-
-    def draw(self):
-        height = max(1, self.winfo_height())
-        top = int(self.first * height)
-        bottom = max(top + 24, int(self.last * height)) if self.last - self.first < 1 else height
-        colour = ACCENT if self.dragging is not None else "#806240" if self.hover else "#5e4628"
-        self.coords(self.thumb, 3, top + 2, self.WIDTH - 3, min(height, bottom) - 2)
-        self.itemconfigure(self.thumb, fill=colour)
-
-    def _hover(self, on):
-        self.hover = on
-        self.draw()
-
-    def _press(self, event):
-        height = max(1, self.winfo_height())
-        y = event.y / height
-        if self.first <= y <= self.last:
-            self.dragging = y - self.first
-        else:
-            self.command("scroll", -1 if y < self.first else 1, "pages")
-        self.draw()
-
-    def _drag(self, event):
-        if self.dragging is not None:
-            self.command("moveto", event.y / max(1, self.winfo_height()) - self.dragging)
-
-    def _release(self, _):
-        self.dragging = None
-        self.draw()
-
-
-def dropdown(parent, bg, labels, current, choose, width=None):
-    """A drop-down in the launcher's toggle-button-group style (user, 27 Nov): a dark field with a thin grey
-    border, the chosen label and an arrow; a click opens the list. current() gives the chosen index, choose(i) picks
-    one. Up/Down change it and Space/Return open the list when it has focus. width: in characters; without it the
-    field takes the width its layout gives it. The returned frame's refresh() shows a change made elsewhere."""
-    field, hover, border = "#2a2015", "#3b2d1d", "#5e4628"
-    holder = tk.Frame(parent, bg=border, padx=1, pady=1, highlightthickness=1, highlightbackground=bg,
-                      highlightcolor=ACCENT_HOVER, takefocus=1)
-    face = tk.Label(holder, font=("Segoe UI", 9), bg=field, fg=FG, anchor="w", padx=8, pady=2, cursor="hand2",
-                    width=width or 1)
-    arrow = tk.Label(holder, text="\u25be", font=("Segoe UI", 9), bg=field, fg=DIM, padx=8, pady=2, cursor="hand2")
-    face.pack(side="left", fill="x", expand=True)
-    arrow.pack(side="right")
-
-    def refresh():
-        i = current()
-        face.config(text=labels[i] if 0 <= i < len(labels) else "")
-
-    def pick(i):
-        if 0 <= i < len(labels) and i != current():
-            choose(i)
-        if holder.winfo_exists():
-            refresh()
-
-    def open_list(_=None):
-        """The list of choices: a borderless window exactly as wide as the field, just below it (above it when it
-        wouldn't fit on the screen), the current choice lit. A click picks, a click outside or Escape closes it;
-        Up/Down/Return work too."""
-        holder.focus_set()
-        popup = tk.Toplevel(holder)
-        popup.overrideredirect(True)
-        popup.attributes("-topmost", True)
-        frame = tk.Frame(popup, bg=border, padx=1, pady=1)
-        frame.pack(fill="both", expand=True)
-        rows, lit_row = [], [current()]
-
-        def paint():
-            for j, row in enumerate(rows):
-                on = j == lit_row[0]
-                row.config(bg=ACCENT if on else field, fg=ON_ACCENT if on else FG)
-
-        def close(_=None):
-            if popup.winfo_exists():
-                popup.grab_release()
-                popup.destroy()
-            if holder.winfo_exists():
-                holder.focus_set()
-            return "break"
-
-        def choose_row(j):
-            close()
-            pick(j)
-            return "break"
-
-        for j, label in enumerate(labels):
-            row = tk.Label(frame, text=label, font=("Segoe UI", 9), anchor="w", padx=8, pady=3, cursor="hand2")
-            row.pack(fill="x")
-            row.bind("<Enter>", lambda _, j=j: (lit_row.__setitem__(0, j), paint()))
-            row.bind("<ButtonRelease-1>", lambda _, j=j: choose_row(j))
-            rows.append(row)
-        paint()
-
-        def outside(event):
-            inside = popup.winfo_containing(event.x_root, event.y_root)
-            if inside is None or inside.winfo_toplevel() is not popup:
-                close()
-
-        def move(step):
-            lit_row[0] = max(0, min(len(rows) - 1, lit_row[0] + step))
-            paint()
-            return "break"
-
-        popup.bind("<Button-1>", outside)
-        popup.bind("<Escape>", close)
-        popup.bind("<Up>", lambda _: move(-1))
-        popup.bind("<Down>", lambda _: move(1))
-        popup.bind("<Return>", lambda _: choose_row(lit_row[0]))
-        popup.update_idletasks()
-        width, height = holder.winfo_width(), popup.winfo_reqheight()
-        x, y = holder.winfo_rootx(), holder.winfo_rooty() + holder.winfo_height()
-        if y + height > holder.winfo_screenheight():
-            y = holder.winfo_rooty() - height
-        popup.geometry(f"{width}x{height}+{x}+{y}")
-        popup.focus_set()
-        popup.grab_set()
-        return "break"
-
-    def lit(on):
-        for w in (face, arrow):
-            w.config(bg=hover if on else field)
-
-    for w in (face, arrow):
-        w.bind("<Button-1>", open_list)
-        w.bind("<Enter>", lambda _: lit(True))
-        w.bind("<Leave>", lambda _: lit(False))
-    for key in ("<space>", "<Return>"):
-        holder.bind(key, open_list)
-    holder.bind("<Up>", lambda _: (pick(current() - 1), "break")[1])
-    holder.bind("<Down>", lambda _: (pick(current() + 1), "break")[1])
-    holder.refresh = refresh
-    refresh()
-    return holder
 
 
 LAUNCHER_HOME = DEFAULT_DIR.parent / "WantedWeaponsOfFatePC"
@@ -1561,310 +1379,219 @@ def install_info_path() -> Path:
     return LAUNCHER_HOME / "launcher.json"
 
 
-def setup_style(widget):
-    style = ttk.Style(widget)
-    style.theme_use("clam")
-    style.configure("Bar.Horizontal.TProgressbar", troughcolor="#2a2015", background=ACCENT,
-                    bordercolor=BG, lightcolor=ACCENT, darkcolor=ACCENT)
+class InstallView(ui.Shell):
+    """The install screen, in the launcher's layout (007's; user, 24 Dec): the disc, the game's language when the disc
+    has several, and the folder on one page, their checks in the cards at the right; Install starts it, and the page
+    becomes its progress and log. on_installed(exe, game, root, edition, game_language) is called after a successful
+    install; on_locate (first start only) finds an install that's already there."""
 
-
-PANEL, UNLIT, UNLIT_HOVER, EDGE = "#1d160d", "#2c2216", "#3d2f1e", "#5e4628"  # PANEL: the card (6 Dec)
-# The game's own title in each language, in capitals: only the French release had its own (MobyGames).
-GAME_TITLE = {"fr": "WANTED : LES ARMES DU DESTIN"}
-
-
-def toggle_group(parent, bg, labels, current, choose):
-    """The launcher's toggle button group: joined buttons, the current one lit; choose(i) picks one."""
-    holder = tk.Frame(parent, bg=EDGE, padx=1, pady=1, highlightthickness=1, highlightbackground=bg,
-                      highlightcolor=ACCENT_HOVER, takefocus=1)
-    buttons = []
-    for i, label in enumerate(labels):
-        holder.columnconfigure(i, weight=1, uniform="buttons")
-        b = tk.Label(holder, text=label, font=("Segoe UI", 10), width=1, pady=4, cursor="hand2")
-        b.grid(row=0, column=i, sticky="nsew", padx=(0, 1) if i < len(labels) - 1 else 0)
-        buttons.append(b)
-
-    def draw():
-        lit = current()
-        for i, b in enumerate(buttons):
-            b.config(bg=ACCENT if i == lit else UNLIT, fg=ON_ACCENT if i == lit else DIM)
-
-    def pick(i):
-        i = max(0, min(len(buttons) - 1, i))
-        if i != current():
-            choose(i)
-        draw()
-        return "break"
-
-    for i, b in enumerate(buttons):
-        b.bind("<Button-1>", lambda _, i=i: pick(i))
-        b.bind("<Enter>", lambda _, i=i: i != current() and buttons[i].config(bg=UNLIT_HOVER))
-        b.bind("<Leave>", lambda _, i=i: i != current() and buttons[i].config(bg=UNLIT))
-    holder.bind("<Left>", lambda _: pick(current() - 1))
-    holder.bind("<Right>", lambda _: pick(current() + 1))
-    draw()
-    holder.redraw = draw
-    return holder
-
-
-def flat_button(parent, bg, text, cmd):
-    """The launcher's plain button: dark, thin grey border, gold focus outline."""
-    holder = tk.Frame(parent, bg=EDGE, padx=1, pady=1, highlightthickness=1, highlightbackground=bg,
-                      highlightcolor=ACCENT_HOVER, takefocus=1)
-    face = tk.Label(holder, text=text, font=("Segoe UI", 9), bg=UNLIT, fg=FG, padx=12, pady=3, cursor="hand2")
-    face.pack(fill="x")
-    face.bind("<Enter>", lambda _: face.config(bg=UNLIT_HOVER))
-    face.bind("<Leave>", lambda _: face.config(bg=UNLIT))
-    face.bind("<ButtonRelease-1>", lambda _: (cmd(), "break")[1])
-    for key in ("<space>", "<Return>"):
-        holder.bind(key, lambda _: (cmd(), "break")[1])
-    return holder
-
-
-def short_path(path: str, width=70) -> str:
-    """A path shortened in the middle to about width characters (Tk labels can't do it themselves)."""
-    return path if len(path) <= width else path[:width // 2 - 1] + "…" + path[-(width // 2 - 1):]
-
-
-class Section(tk.Frame):
-    """One section of the install screen's accordion: a header row (chevron, number and name, a tick when done,
-    a short summary on the right while closed) and a body shown while it's open. Clicking the header opens it."""
-
-    def __init__(self, parent, number, title, on_open, last=False):
-        super().__init__(parent, bg=PANEL)
-        self.number, self.title, self.on_open = number, title, on_open
-        self.is_open, self.enabled, self.done, self.summary = False, True, False, ""
-        self.head = tk.Frame(self, bg=PANEL, cursor="hand2")
-        self.head.pack(fill="x", pady=(11, 11))
-        self.chev = tk.Label(self.head, font=("Segoe UI", 10), bg=PANEL, fg=ACCENT, width=2, anchor="w")
-        self.chev.pack(side="left")
-        self.name = tk.Label(self.head, font=("Segoe UI", 11, "bold"), bg=PANEL)
-        self.name.pack(side="left")
-        self.tick = tk.Label(self.head, font=("Segoe UI", 10), bg=PANEL, fg=ACCENT)
-        self.tick.pack(side="left", padx=(8, 0))
-        self.sum = tk.Label(self.head, font=("Segoe UI", 9), bg=PANEL, fg=DIM, anchor="e")
-        self.sum.pack(side="right", fill="x", expand=True)
-        for w in (self.head, self.chev, self.name, self.tick, self.sum):
-            w.bind("<Button-1>", lambda _: self.enabled and not self.is_open and self.on_open(self))
-        self.body = tk.Frame(self, bg=PANEL)
-        self.draw()
-
-    def draw(self):
-        self.chev.config(text="▾" if self.is_open else "▸", fg=ACCENT if self.enabled else EDGE)
-        self.name.config(text=f"{self.number} {self.title}", fg=FG if self.enabled else EDGE)
-        self.tick.config(text="✓" if self.done else "")
-        self.sum.config(text="" if self.is_open else self.summary)
-        self.head.config(cursor="hand2" if self.enabled and not self.is_open else "")
-
-    def set(self, is_open=None, enabled=None, done=None, summary=None):
-        if is_open is not None and is_open != self.is_open:
-            self.is_open = is_open
-            if is_open:
-                self.body.pack(fill="x", padx=(22, 0), pady=(0, 12))
-            else:
-                self.body.pack_forget()
-        if enabled is not None:
-            self.enabled = enabled
-        if done is not None:
-            self.done = done
-        if summary is not None:
-            self.summary = summary
-        self.draw()
-
-
-class InstallView(tk.Frame):
-    """The install screen (user, 4 Dec; mockup: the design canvas "QoS installer: one screen in steps"): one screen,
-    an accordion of three sections, one open at a time: 1 Game disc, 2 Install location, 3 Install. First start:
-    only the disc is open (the others greyed until a supported disc is read); then Install opens. While installing,
-    Install stays open with its log, the others locked. on_installed(exe, game, root, edition, game_language) is
-    called after a successful install."""
-
-    def __init__(self, master, on_installed=None, on_back=None, default_dir=None, on_language=None,
-                 language_choice="en", iso="", game_language=None):
-        """on_language(code, iso, folder, game_language): the installer's language changed because of the disc (the
-        launcher draws the screen again in it, keeping what was chosen). No language picker: the installer opens in
-        Windows' language (if a supported disc has it, else English) and follows the disc; on the English/French disc
-        the English | Français choice in section 1 picks the game's language, and the installer's with it."""
-        super().__init__(master, bg=BG)
-        import launcher_text
-        self.on_installed, self.on_back, self.on_language = on_installed, on_back, on_language
+    def __init__(self, master, on_installed=None, on_back=None, default_dir=None, language_choice="en", iso="",
+                 game_language=None, on_locate=None):
+        """The installer is in Windows' language (language_choice: if a supported disc has it, else English;
+        a reinstall: the launcher's) and stays in it; the page picks the game's language from the disc's (user, 6 Dec), and with it the launcher's after the
+        install."""
+        super().__init__(master)
+        self.on_installed, self.on_back = on_installed, on_back
         self.language, self.game_language = language_choice, game_language
         self.q = queue.Queue()
         self.worker = None
         self.exe = self.game = None
         self.disc = None
-        self._check_after = None
+        self.disc_problem = ""
+        self._check_after = self._dir_after = None
         self.installing = False
-
-        pad = dict(padx=(34, 32))
-        # 007's layout (user, 6 Dec): the artwork at the top, the slogan in the space at the right.
-        head = PosterHeader(self, "S")
-        head.pack(fill="x")
-        head.text_right(32, 112, text=tr("Your disc. One installer. Ready to play."), font=("Segoe UI", 11),
-                        fill=DIM, anchor="se", width=230, justify="right")
-
+        self.location_problems = []
         self.iso_var = tk.StringVar(value=iso)
         self.dir_var = tk.StringVar(value=str(default_dir or DEFAULT_DIR))
-        self.mode = "folder" if iso and Path(iso.strip('" ')).is_dir() else "iso"
+        self.mode = tk.IntVar(value=1 if iso and Path(iso.strip('" ')).is_dir() else 0)  # 0 an image, 1 a folder
 
-        self.panel = tk.Frame(self, bg=PANEL, padx=18, pady=4)
-        self.panel.pack(fill="x", pady=(14, 0), **pad)
-        self.s_disc = Section(self.panel, 1, tr("Game disc"), self.open_section)
-        self.s_dir = Section(self.panel, 2, tr("Install location"), self.open_section)
-        self.s_inst = Section(self.panel, 3, tr("Install"), self.open_section, last=True)
-        self.sections = [self.s_disc, self.s_dir, self.s_inst]
-        for i, sec in enumerate(self.sections):
-            sec.pack(fill="x")
-            if i < len(self.sections) - 1:
-                tk.Frame(self.panel, bg=UNLIT, height=1).pack(fill="x")
-        self._build_disc(self.s_disc.body)
-        self._build_dir(self.s_dir.body)
-        self._build_install(self.s_inst.body)
+        self._build_rows()
+        self._build_progress()
+        self.disc_card = ui.Card(self.aside, tr("Your disc"))
+        self.dir_card = ui.Card(self.aside, tr("Your folder"))
+        self.about_card = ui.Card(self.aside, tr("What the installer does"))
+        self.about_card.paragraph(
+            tr("The installer reads your ISO and builds the game on this PC. If this PC doesn't "
+               "have Microsoft's C++ build tools yet, it downloads and installs them first "
+               "(Visual Studio Build Tools, several GB; Windows asks for administrator "
+               "permission), so the first install can take a while.") if IS_WINDOWS else
+            tr("The installer reads your ISO and builds the game on this PC. It needs Clang, CMake, Ninja and a "
+               "few development libraries: if any are missing, it tells you which packages to install."))
+        for card in (self.disc_card, self.dir_card, self.about_card):
+            card.pack(anchor="w", pady=ui.px((0, 12)))
 
-        # The buttons stand on the rusty wall (user, 6 Dec, 007's layout). Back on the left; Open log and Install on
-        # the right, Install last (user, 4 Dec).
-        btns = self.btns = GroundBar(self, height=96, rows=(44,))
-        # Packed ahead of the steps: when the install log makes them taller than the window, the steps give way, not
-        # the ground (user, 7 Dec: the buttons sat on the window's bottom edge; 007's fix of 6 Dec). A little more
-        # ground under the buttons too.
-        btns.pack(side="bottom", fill="x", before=self.panel)
-        on = btns.bg_at(0)
-        self.go_btn = tk.Button(btns, text=tr("Install").upper(), command=self.start, font=(HEAD_FONT, 14),
-                                bg=ACCENT, fg=ON_ACCENT, activebackground=ACCENT_HOVER, activeforeground=ON_ACCENT,
-                                disabledforeground=ON_GROUND_DIM, bd=0, padx=24, pady=6, cursor="hand2")
-        btns.add(self.go_btn, side="right", gap=0)
-        btns.add(tk.Button(btns, text=tr("Open log"), command=self.open_log, font=("Segoe UI", 11), bd=0, padx=14,
-                           pady=6, fg=ON_GROUND, bg=on, activebackground=GROUND_TOP, activeforeground=ON_GROUND,
-                           highlightthickness=1, highlightbackground=ON_GROUND_DIM, cursor="hand2"), side="right")
+        self.go_btn = ui.Button(self.footer, tr("Install"), self.start, style="accent", font=ui.condensed(26),
+                                height=56, padx=38)
+        self.go_btn.pack(side="right", pady=ui.px(13))
+        big = dict(font=ui.text(15, True), height=56, padx=20)
+        self.locate_btn = None
+        if on_locate:
+            self.locate_btn = ui.Button(self.footer, tr("Locate install"), on_locate, **big)
+            self.locate_btn.pack(side="right", padx=ui.px((0, 12)))
+        ui.Button(self.footer, tr("Open log"), self.open_log, **big).pack(side="right", padx=ui.px((0, 12)))
+        self.back_btn = None
         if on_back:
-            self.back_btn = tk.Button(btns, text=tr("Back"), command=on_back, font=("Segoe UI", 11), bd=0, padx=16,
-                                      pady=6, fg=ON_GROUND, bg=on, activebackground=GROUND_TOP,
-                                      activeforeground=ON_GROUND, highlightthickness=1,
-                                      highlightbackground=ON_GROUND_DIM, cursor="hand2")
-            btns.add(self.back_btn)
+            self.back_btn = ui.Button(self.footer, tr("Back"), on_back, **big)
+            self.back_btn.pack(side="left", padx=ui.px((0, 22)))
+        self.foot_middle = tk.Frame(self.footer, bg=ui.BG)
+        self.foot_middle.pack(side="left", fill="both", expand=True)
+        inner = tk.Frame(self.foot_middle, bg=ui.BG)
+        inner.place(relx=0, rely=0.5, anchor="w", relwidth=1)
+        self.status_var = tk.StringVar()
+        self.status_label = ui.wrapped(inner, "", ui.text(15, True), ui.FG, ui.BG, ui.px(400))
+        self.status_label.configure(textvariable=self.status_var)
+        self.status_label.pack(fill="x")
+        self.sub_label = ui.wrapped(inner, "", ui.text(13), ui.DIM, ui.BG, ui.px(400))
+        self.sub_label.pack(fill="x", pady=ui.px((1, 0)))
 
         self.iso_var.trace_add("write", lambda *_: self._disc_changed())
-        self._dir_after = None
+        self.mode.trace_add("write", lambda *_: self._mode_picked())
         self.dir_var.trace_add("write", lambda *_: self._dir_changed())
+        self.show_list()
         self.check_location()
-        self.update_sections()
         self.after(100, self.poll)
         if self.iso_var.get():
             self.after(50, self.read_disc)
 
-    # sections -------------------------------------------------------------
-    def _build_disc(self, body):
-        self.disc_prompt = tk.Label(body, font=("Segoe UI", 9), fg=DIM, bg=PANEL, anchor="w", justify="left")
-        self.disc_prompt.pack(fill="x")
-        self.mode_group = toggle_group(body, PANEL, [tr("Disc image (.iso)"), tr("Extracted folder")],
-                                       lambda: 0 if self.mode == "iso" else 1, self._mode_picked)
-        self.mode_group.pack(fill="x", pady=(8, 8))
-        row = tk.Frame(body, bg=PANEL)
-        row.pack(fill="x")
-        left = tk.Frame(row, bg=PANEL)
-        left.pack(side="left", fill="x", expand=True)
-        self.path_label = tk.Label(left, font=("Segoe UI", 10), fg=FG, bg=PANEL, anchor="w")
-        self.path_label.pack(fill="x")
-        self.disc_label = tk.Label(left, font=("Segoe UI", 9), fg=DIM, bg=PANEL, anchor="w", justify="left",
-                                   wraplength=560)
-        self.disc_label.pack(fill="x", pady=(2, 0))
-        self.choose_btn = flat_button(row, PANEL, "", self.pick_source)
-        self.choose_btn.pack(side="right", anchor="n", padx=(18, 0))
-        self.choice_row = tk.Frame(body, bg=PANEL)
-        self.choice_row.pack(fill="x", pady=(8, 0))
-        self._draw_disc()
+    # the page -------------------------------------------------------------
+    def _build_rows(self):
+        self.list = ui.Column(self)
+        inner = self.list.inner
+        self.rows = []
+        self._next = 0
 
-    def _build_dir(self, body):
-        row = tk.Frame(body, bg=PANEL)
-        row.pack(fill="x")
-        # The path can be typed (user, 4 Dec: 0.2.9), or picked with Change...; checked as it's typed (check_location).
-        self.dir_entry = tk.Entry(row, textvariable=self.dir_var, font=("Segoe UI", 10), fg=FG, bg=UNLIT,
-                                  insertbackground=FG, disabledbackground=PANEL, disabledforeground=DIM, relief="flat",
-                                  bd=4, highlightthickness=1, highlightbackground=EDGE, highlightcolor=ACCENT_HOVER)
-        self.dir_entry.pack(side="left", fill="x", expand=True)
-        flat_button(row, PANEL, tr("Change..."), self.pick_dir).pack(side="right", padx=(18, 0))
-        self.checks_label = tk.Label(body, font=("Segoe UI", 9), fg=DIM, bg=PANEL, anchor="w", justify="left",
-                                     wraplength=600)
-        self.checks_label.pack(fill="x", pady=(6, 0))
+        def put(widget, top=0, bottom=0):
+            widget.grid(row=self._next, column=0, sticky="ew", pady=ui.px((top, bottom)))
+            self._next += 1
 
-    def _build_install(self, body):
-        note = (tr("The installer reads your ISO and builds the game on this PC. If this PC doesn't "
-                   "have Microsoft's C++ build tools yet, it downloads and installs them first "
-                   "(Visual Studio Build Tools, several GB; Windows asks for administrator "
-                   "permission), so the first install can take a while.") if IS_WINDOWS else
-                tr("The installer reads your ISO and builds the game on this PC. It needs Clang, CMake, Ninja and a "
-                   "few development libraries: if any are missing, it tells you which packages to install."))
-        self.install_note = tk.Label(body, text=note, font=("Segoe UI", 9), fg=DIM, bg=PANEL, wraplength=640,
-                                     justify="left", anchor="w")
-        self.install_note.pack(fill="x")
-        self.status_var = tk.StringVar(value=tr("Ready: click Install."))
-        tk.Label(body, textvariable=self.status_var, font=("Segoe UI", 11, "bold"), fg=FG, bg=PANEL,
-                 wraplength=640, justify="left", anchor="w").pack(fill="x", pady=(10, 6))
-        self.bar = ttk.Progressbar(body, style="Bar.Horizontal.TProgressbar", maximum=1.0)
-        self.bar.pack(fill="x")
-        self.details_open = False
-        self.det_btn = tk.Label(body, text=tr("+ Installation details"), font=("Segoe UI", 9), fg=ACCENT_HOVER,
-                                bg=PANEL, cursor="hand2", anchor="w")
-        self.det_btn.pack(fill="x", pady=(8, 0))
-        self.det_btn.bind("<Button-1>", lambda _: self.toggle_details())
-        self.details = tk.Text(body, height=12, bg="#0a0805", fg=DIM, font=("Consolas", 9), bd=0,
-                               wrap="none", state="disabled")
+        def row(name, hint=""):
+            r = ui.Row(inner, name, hint)
+            put(r.frame)
+            self.rows.append(r)
+            return r
 
-    def open_section(self, section):
-        for sec in self.sections:
-            sec.set(is_open=sec is section)
+        put(ui.heading(inner, tr("Game disc")), 4, 2)
+        r = row(tr("Source"), tr("An image of the disc, or a folder you extracted it into."))
+        ui.Selector(r.ctl, [tr("Disc image (.iso)"), tr("Extracted folder")], self.mode.get, self.mode.set,
+                    self.mode).pack()
+        self.source_row = row("", " ")
+        self.source_btn = ui.Button(self.source_row.ctl, "", self.pick_source)
+        self.source_btn.pack()
+        self.lang_row = row(tr("Language"), tr("The language of the game's speech, menus and subtitles, and of the "
+                                               "launcher."))
+        self.lang_row.frame.grid_remove()
+        put(ui.heading(inner, tr("Install location")), 14, 2)
+        # The path can be typed (user, 4 Dec: 0.2.9), or picked with Change; checked as it's typed (check_location).
+        frame = tk.Frame(inner, bg=ui.BG)
+        put(frame, 6)
+        ui.Button(frame, tr("Change"), self.pick_dir).pack(side="right", padx=ui.px((12, 0)))
+        self.dir_field = ui.Field(frame, self.dir_var, height=44, width=0)
+        self.dir_field.pack(side="left", fill="x", expand=True)
+        self._draw_source()
 
-    def update_sections(self, open_location=False):
-        """Enables and ticks the sections from the disc and the location. Once a disc is read the install location
-        opens next (user, 4 Dec: don't skip step 2); Install opens while installing."""
+    def _build_progress(self):
+        """The install's own page: the bar, what it's doing, and the build's log."""
+        self.work = ui.Column(self)
+        inner = self.work.inner
+        self.bar_view = ui.Progress(inner)
+        self.bar_view.grid(row=0, column=0, sticky="ew", pady=ui.px((10, 0)))
+        line = tk.Frame(inner, bg=ui.BG)
+        line.grid(row=1, column=0, sticky="ew", pady=ui.px((8, 0)))
+        self.percent = tk.Label(line, font=ui.text(14), fg=ui.DIM, bg=ui.BG)
+        self.percent.pack(side="right")
+        self.doing = ui.wrapped(line, "", ui.text(15, True), ui.FG, ui.BG, ui.px(700))
+        self.doing.pack(side="left")
+        box = tk.Frame(inner, bg=ui.FIELD, highlightthickness=1, highlightbackground=ui.EDGE, padx=ui.px(12), pady=ui.px(10))
+        box.grid(row=2, column=0, sticky="nsew", pady=ui.px((14, 0)))
+        self.log_box = box
+        self.details = tk.Text(box, bg=ui.FIELD, fg=ui.DIM, font=("Consolas", -ui.px(13)), bd=0, wrap="none",
+                               state="disabled", highlightthickness=0, width=10, height=5)
+        self.details.pack(fill="both", expand=True)
+        box.pack_propagate(False)
+
+    def show_list(self):
+        self.title.configure(text=tr("Install the game"))
+        self.show_column(self.list)
+        self.update_state()
+
+    def show_work(self, title):
+        self.title.configure(text=title)
+        self.show_column(self.work)
+        self.sized()
+
+    def sized(self):
+        for r in self.rows:
+            r.fit(self.list_width)
+        self.doing.configure(wraplength=max(ui.px(200), self.list_width - ui.px(90)))
+        self.log_box.configure(height=max(ui.px(160), self.list_area.winfo_height() - ui.px(90)))
+        room = max(ui.px(200), self.foot_middle.winfo_width() - ui.px(24))
+        for label in (self.status_label, self.sub_label):
+            label.configure(wraplength=room)
+        self._draw_source()
+        self.update_state()
+
+    def update_state(self):
+        """The cards, the footer and what can be pressed, from the disc and the folder."""
         disc_ok = bool(self.disc and self.disc.edition)
-        dir_ok = not self.location_problems
         e = self.disc.edition if disc_ok else None
-        self.s_disc.set(enabled=not self.installing, done=disc_ok,
-                        summary=f"{tr(e.name)} ({e.media_id})" if e else "")
-        self.s_dir.set(enabled=disc_ok and not self.installing, done=disc_ok and dir_ok,
-                       summary=short_path(self.dir_var.get(), 60))
-        self.s_inst.set(enabled=disc_ok, done=False)
-        if hasattr(self, "dir_entry"):
-            self.dir_entry.config(state="disabled" if self.installing else "normal")
-        if not disc_ok:
-            self.open_section(self.s_disc)
-        elif self.installing:
-            self.open_section(self.s_inst)
-        elif open_location or not dir_ok:
-            self.open_section(self.s_dir)  # the next step, and where a location problem can be fixed
-        elif not any(sec.is_open for sec in self.sections):
-            self.open_section(self.s_inst)
-        ready = disc_ok and dir_ok and not self.installing
+        self.disc_card.clear()
+        if disc_ok:
+            self.disc_card.paragraph("✓ " + tr("Disc: {edition} (media ID {id})", edition=tr(e.name), id=e.media_id))
+            if len(e.languages) == 1:
+                self.disc_card.paragraph(tr("Your disc has the game in {language} only.",
+                                            language=language_word(e.languages[0])))
+        elif self.disc_problem:
+            self.disc_card.paragraph("✗ " + self.disc_problem, ui.WARN)
+        else:
+            self.disc_card.paragraph(tr("No disc chosen yet"))
+        ready = disc_ok and not self.location_problems and not self.installing
         if not self.exe:
-            self.go_btn.config(state="normal" if ready else "disabled", bg=ACCENT if ready else GROUND_OFF,
-                               cursor="hand2" if ready else "")
+            self.go_btn.enable(ready)
+            if not self.installing and not self.stopped:
+                self.status_var.set(tr("Ready to install") if ready else tr("Choose your game disc image or folder")
+                                    if not disc_ok else tr("Choose another install location"))
+                self.sub_label.configure(text=tr("The game is built on this PC from your own disc."))
+        self.dir_field.entry.configure(state="disabled" if self.installing else "normal")
+        for button in (self.back_btn, self.locate_btn):
+            if button:
+                button.enable(not self.installing)
+
+    stopped = False  # the last install stopped: the footer keeps saying so until something changes
 
     # the disc -------------------------------------------------------------
-    def _draw_disc(self):
-        first = not self.iso_var.get()
-        self.disc_prompt.config(text=tr("Choose your game disc image or folder") if first else
-                                tr("Is your game a disc image or a folder you extracted it into?"))
+    def _draw_source(self):
+        folder = self.mode.get() == 1
+        self.source_row.name.configure(text=tr("Extracted folder location") if folder else tr("Disc image location"))
+        self.source_btn.set_text(tr("Choose folder") if folder else tr("Choose ISO"))
         path = self.iso_var.get().strip('" ')
-        self.path_label.config(text=short_path(path) if path else tr("No disc chosen yet"),
-                               fg=FG if path else DIM)
-        self.choose_btn.winfo_children()[0].config(
-            text=tr("Choose ISO...") if self.mode == "iso" else tr("Choose folder..."))
-        self.mode_group.redraw()
+        room = max(ui.px(200), self.list_width - ui.px(self.source_btn.w + 40))
+        self.source_row.set_hint(ui.shorten(path, tkfont.Font(self, font=ui.text(13)), room) if path else
+                                 tr("No disc chosen yet"))
 
-    def _mode_picked(self, i):
-        mode = "iso" if i == 0 else "folder"
-        if mode != self.mode:
-            self.mode = mode
-            path = Path(self.iso_var.get().strip('" ')) if self.iso_var.get() else None
-            if path and path.exists() and (path.is_dir()) != (mode == "folder"):
-                self.iso_var.set("")  # a path of the other kind is cleared
-            self._draw_disc()
+    def _mode_picked(self):
+        path = Path(self.iso_var.get().strip('" ')) if self.iso_var.get() else None
+        if path and path.exists() and path.is_dir() != (self.mode.get() == 1):
+            self.iso_var.set("")  # a path of the other kind is cleared
+        self._draw_source()
+
+    def _draw_languages(self):
+        """The game's language, when the disc has a choice of them."""
+        for child in self.lang_row.ctl.winfo_children():
+            child.destroy()
+        langs = list(self.disc.edition.languages) if self.disc and self.disc.edition else []
+        if len(langs) < 2:
+            self.lang_row.frame.grid_remove()
+            return
+        ui.Selector(self.lang_row.ctl, [tr(name) for name in langs],
+                    lambda: langs.index(self.game_language) if self.game_language in langs else 0,
+                    lambda i: setattr(self, "game_language", langs[i])).pack()
+        self.lang_row.fit(self.list_width)
+        self.lang_row.frame.grid()
 
     def pick_source(self):
         if self.installing:
             return
-        if self.mode == "iso":
+        if self.mode.get() == 0:
             p = filedialog.askopenfilename(title=tr("Choose your game disc image"),
                                            filetypes=[(tr("Disc images"), "*.iso"), (tr("All files"), "*.*")])
         else:
@@ -1872,91 +1599,59 @@ class InstallView(tk.Frame):
         if p:
             self.iso_var.set(str(Path(p)))
 
-    def _relabel(self, code, game_language=None):
-        if self.on_language:
-            self.on_language(code, self.iso_var.get(), self.dir_var.get(), game_language or self.game_language)
-
     def _disc_changed(self):
-        self.disc = None
-        self.disc_label.config(text="", fg=DIM)
-        for w in self.choice_row.winfo_children():
-            w.destroy()
-        self._draw_disc()
-        self.update_sections()
+        self.disc, self.disc_problem, self.stopped = None, "", False
+        self._draw_source()
+        self._draw_languages()
+        self.update_state()
         if self._check_after:
             self.after_cancel(self._check_after)
         self._check_after = self.after(400, self.read_disc)
 
     def read_disc(self):
-        """Reads the chosen disc's default.xex: shows which disc it is, blocks one that isn't supported, and puts
-        the installer in the disc's language. An unexpected error is shown under the disc (and printed), not lost
-        in Tk's callback handler."""
+        """Reads the chosen disc's default.xex: shows which disc it is, blocks one that isn't supported. An unexpected
+        error is shown on the disc's card (and printed), not lost in Tk's callback handler."""
         self._check_after = None
         try:
-            return self._read_disc()
+            self.disc, self.disc_problem = self._read_disc()
+        except (InstallError, OSError) as e:
+            self.disc_problem = str(e)
         except Exception as e:  # noqa: BLE001 - shown to the user instead of vanishing
-            import traceback
             traceback.print_exc()
-            self.disc_label.config(fg=WARN, text=f"{type(e).__name__}: {e}")
+            self.disc_problem = f"{type(e).__name__}: {e}"
+        self._draw_languages()
+        self.update_state()
 
     def _read_disc(self):
-        text = self.iso_var.get().strip('" ')
-        if not text:
-            return
-        path = Path(text)
-        if not path.exists():
-            return
+        """(the supported disc or None, what's wrong with it)"""
+        words = self.iso_var.get().strip('" ')
+        path = Path(words)
+        if not words or not path.exists():
+            return None, ""
         if path.is_dir() and game_folder(path) is None:
-            self.disc_label.config(fg=WARN, text=tr("This folder has no default.xex. Choose the folder you extracted "
-                                                    "the game disc into (it has default.xex), or your .iso file."))
-            return
-        try:
-            disc = read_disc(path)
-        except (InstallError, OSError) as e:
-            self.disc_label.config(fg=WARN, text=str(e))
-            self.update_sections()
-            return
+            return None, tr("This folder has no default.xex. Choose the folder you extracted "
+                            "the game disc into (it has default.xex), or your .iso file.")
+        disc = read_disc(path)
         if disc.edition is None:
-            self.disc_label.config(fg=WARN, text=unsupported_message(disc))
-            self.update_sections()
-            return
+            return None, unsupported_message(disc)
+        # The installer stays in its language; the language picked here is the game's and the launcher's. At first: the
+        # installed game's on a reinstall, else the installer's language if the disc has it, else the disc's first.
         e = disc.edition
-        codes = e.codes
-        if self.language not in codes:
-            # One language: the installer goes to it. Several: Windows' language if the disc has it, else its first.
-            import launcher_text
-            sys_code = launcher_text.system_language()
-            code = codes[0] if len(codes) == 1 else (sys_code if sys_code in codes else codes[0])
-            if self.on_language:
-                return self._relabel(code, e.languages[codes.index(code)])
-            self.game_language = e.languages[codes.index(code)]  # nothing to rebuild the window: keep its language
-        else:
-            self.game_language = e.languages[codes.index(self.language)]
-        self.disc = disc
-        lines = [tr("Disc: {edition} (media ID {id})", edition=tr(e.name), id=e.media_id)]
-        if len(e.languages) == 1:
-            lines.append(tr("Your disc has the game in {language} only.", language=language_word(e.languages[0])))
-        else:
-            import launcher_text
-            lines.append(tr("The game and the launcher will be in the language you pick here."))
-            names = [launcher_text.NATIVE_NAMES.get(editions.language_code(n), n) for n in e.languages]
-            toggle_group(self.choice_row, PANEL, names, lambda: e.languages.index(self.game_language),
-                         lambda i: not self.installing and self._relabel(codes[i], e.languages[i])
-                         ).pack(fill="x")
-        self.disc_label.config(fg=DIM, text="\n".join(lines))
-        self.update_sections(open_location=True)
+        if self.game_language not in e.languages:
+            self.game_language = e.languages[e.codes.index(self.language)] if self.language in e.codes else e.languages[0]
+        return disc, ""
 
     # the location ---------------------------------------------------------
     def _dir_changed(self):
         """The path changed (typed or picked): checked once typing pauses, so every key doesn't probe the drive."""
+        self.stopped = False
         if self._dir_after:
             self.after_cancel(self._dir_after)
         self._dir_after = self.after(300, self.check_location)
 
     def check_location(self):
-        """The install location's checks, shown in section 2: the characters the build tools can't take and too
-        little free space stop the install; inside another install and a long path are warnings (asked again at
-        Install)."""
+        """The install location's checks, on its card: the characters the build tools can't take and too little free
+        space stop the install; inside another install and a long path are warnings (asked again at Install)."""
         self._dir_after = None
         text_path = self.dir_var.get().strip('" ')
         root = Path(text_path)
@@ -1964,44 +1659,43 @@ class InstallView(tk.Frame):
         if not text_path or not root.is_absolute():
             # A typed path that isn't a full one (empty, or no drive): nothing else can be checked yet.
             text = tr("Type a full path, for example {example}", example=str(DEFAULT_DIR))
-            self.location_problems = [text]
-            self.checks_label.config(text="✗ " + text, fg=WARN)
-            if hasattr(self, "s_inst"):
-                self.update_sections()
-            return
-        bad = sorted(set(str(root)) & set("[]*?;#$%!&^`~'"))
-        if bad or not str(root).isascii():
-            text = tr("The path has characters the build tools can't handle: {characters}",
-                      characters=" ".join(bad) if bad else tr("non-English letters"))
             problems.append(text)
             lines.append("✗ " + text)
         else:
-            lines.append("✓ " + tr("No special characters in the path"))
-        outer = enclosing_install(root)
-        lines.append("! " + tr("Inside another install or build folder: {outer}", outer=outer) if outer else
-                     "✓ " + tr("Not inside another install or build folder"))
-        long_path = IS_WINDOWS and len(str(root)) + BUILD_PATH_EXTRA > MAX_BUILD_PATH
-        lines.append("! " + tr("The path is long ({length} characters): the build may fail", length=len(str(root)))
-                     if long_path else "✓ " + tr("Path short enough for the build"))
-        probe = root
-        while not probe.exists() and probe != probe.parent:
-            probe = probe.parent
-        try:
-            free = shutil.disk_usage(probe).free / 1e9
-        except OSError:
-            free = None
-        if free is not None and free < MIN_FREE_GB:
-            text = tr("Not enough free space: about {needed} GB needed, {free} GB free", needed=MIN_FREE_GB,
-                      free=f"{free:.0f}")
-            problems.append(text)
-            lines.append("✗ " + text)
-        elif free is not None:
-            lines.append("✓ " + tr("Enough free space: about {needed} GB needed, {free} GB free", needed=MIN_FREE_GB,
-                                    free=f"{free:.0f}"))
+            bad = sorted(set(str(root)) & set("[]*?;#$%!&^`~'"))
+            if bad or not str(root).isascii():
+                text = tr("The path has characters the build tools can't handle: {characters}",
+                          characters=" ".join(bad) if bad else tr("non-English letters"))
+                problems.append(text)
+                lines.append("✗ " + text)
+            else:
+                lines.append("✓ " + tr("No special characters in the path"))
+            outer = enclosing_install(root)
+            lines.append("! " + tr("Inside another install or build folder: {outer}", outer=outer) if outer else
+                         "✓ " + tr("Not inside another install or build folder"))
+            long_path = IS_WINDOWS and len(str(root)) + BUILD_PATH_EXTRA > MAX_BUILD_PATH
+            lines.append("! " + tr("The path is long ({length} characters): the build may fail", length=len(str(root)))
+                         if long_path else "✓ " + tr("Path short enough for the build"))
+            probe = root
+            while not probe.exists() and probe != probe.parent:
+                probe = probe.parent
+            try:
+                free = shutil.disk_usage(probe).free / 1e9
+            except OSError:
+                free = None
+            if free is not None and free < MIN_FREE_GB:
+                text = tr("Not enough free space: about {needed} GB needed, {free} GB free", needed=MIN_FREE_GB,
+                          free=f"{free:.0f}")
+                problems.append(text)
+                lines.append("✗ " + text)
+            elif free is not None:
+                lines.append("✓ " + tr("Enough free space: about {needed} GB needed, {free} GB free", needed=MIN_FREE_GB,
+                                        free=f"{free:.0f}"))
         self.location_problems = problems
-        self.checks_label.config(text="\n".join(lines), fg=WARN if problems or outer or long_path else DIM)
-        if hasattr(self, "s_inst"):
-            self.update_sections()
+        self.dir_card.clear()
+        for line in lines:
+            self.dir_card.paragraph(line, None if line.startswith("✓") else ui.WARN)
+        self.update_state()
 
     def pick_dir(self):
         if self.installing:
@@ -2013,15 +1707,6 @@ class InstallView(tk.Frame):
     # install --------------------------------------------------------------
     def busy(self):
         return bool(self.worker and self.worker.is_alive())
-
-    def toggle_details(self):
-        self.details_open = not self.details_open
-        if self.details_open:
-            self.details.pack(fill="x", pady=(6, 0))
-            self.det_btn.config(text=tr("- Installation details"))
-        else:
-            self.details.pack_forget()
-            self.det_btn.config(text=tr("+ Installation details"))
 
     def open_log(self):
         log = Path(self.dir_var.get()) / "install.log"
@@ -2039,6 +1724,7 @@ class InstallView(tk.Frame):
                 return self.on_installed(self.exe, self.game, self.root_dir, self.edition_id, self.installed_language)
             return start_game([self.exe, "--game_data_root", self.game, "--gpu_plugin", default_plugin(self.exe)],
                               Path(self.exe).parent)
+        self.stopped = False
         if self._dir_after:  # a path typed just now: check it before installing there
             self.after_cancel(self._dir_after)
             self.check_location()
@@ -2061,15 +1747,12 @@ class InstallView(tk.Frame):
             return
         self.root_dir = root
         self.installing = True
-        self.go_btn.config(state="disabled", text=tr("Installing...").upper(), bg=GROUND_OFF, cursor="")
-        self.btns.after_idle(self.btns.layout)
-        if self.on_back:
-            self.back_btn.config(state="disabled")
-        self.update_sections()
-        self.install_note.pack_forget()
-        if not self.details_open:
-            self.toggle_details()
-        self.bar["value"] = 0
+        self.show_work(tr("Installing"))
+        self.bar_view.set(0)
+        self.percent.configure(text="0%")
+        self.status_var.set(tr("Installing..."))
+        self.sub_label.configure(text=tr("Keep this window open. You can use your PC meanwhile."))
+        self.update_state()
         game_language = self.game_language if self.game_language in self.disc.edition.languages \
             else self.disc.edition.languages[0]
         self.worker = threading.Thread(target=Installer(iso, root, self.q, game_language).run, daemon=True)
@@ -2077,9 +1760,7 @@ class InstallView(tk.Frame):
 
     def _finished(self):
         self.installing = False
-        if self.on_back:
-            self.back_btn.config(state="normal")
-        self.update_sections()
+        self.update_state()
 
     def poll(self):
         try:
@@ -2095,200 +1776,87 @@ class InstallView(tk.Frame):
                     self.details.see("end")
                     self.details.config(state="disabled")
                 elif kind == "status":
-                    self.status_var.set(msg[1])
+                    self.doing.configure(text=msg[1])
                 elif kind == "progress":
-                    self.bar["value"] = msg[1]
+                    self.bar_view.set(msg[1])
+                    self.percent.configure(text=f"{int(msg[1] * 100)}%")
                 elif kind == "done":
                     self.exe, self.game = msg[1], msg[2]
                     self.edition_id, self.installed_language = msg[3], msg[4]
+                    self.title.configure(text=tr("Installed"))
+                    self.doing.configure(text="")
                     self.status_var.set(tr("Installed! A desktop shortcut was created."))
-                    self.go_btn.config(state="normal", text=(tr("Continue") if self.on_installed else tr("Play")).upper(),
-                                       bg=ACCENT, cursor="hand2")
-                    self.btns.after_idle(self.btns.layout)
+                    self.sub_label.configure(text="")
+                    self.go_btn.set_text(tr("Continue") if self.on_installed else tr("Play"))
+                    self.go_btn.enable(True)
                     self._finished()
                 elif kind == "error":
+                    self.stopped = True
                     self.status_var.set(tr("Install stopped. See the message, or click \"Open log\"."))
-                    self.go_btn.config(state="normal", text=tr("Install").upper(), bg=ACCENT, cursor="hand2")
-                    self.btns.after_idle(self.btns.layout)
+                    self.sub_label.configure(text="")
                     self._finished()
+                    self.show_list()
                     messagebox.showerror(tr("Install stopped"), msg[1])
         except queue.Empty:
             pass
         self.after(100, self.poll)
 
 
-def dark_title_bar(window):
-    """Windows: a black title bar with the launcher's text colour (user, 5 Dec). Dark mode (DWMWA_USE_IMMERSIVE_DARK_MODE,
-    20; 19 on Windows 10 before 20H1) works from Windows 10 1809; the exact colours (caption 35, text 36, border 34) from
-    Windows 11 and are ignored before. Does nothing elsewhere or if DWM refuses."""
+def hide_title_bar_text(hwnd):
+    """Windows: the title bar without its icon and name (user, 23 Dec), the buttons kept. The window still has both, so
+    the taskbar and Alt+Tab show them: SetWindowThemeAttribute only stops the title bar drawing them."""
+    # WTA_NONCLIENT (1) takes WTA_OPTIONS {flags, mask}: WTNCA_NODRAWCAPTION 1, WTNCA_NODRAWICON 2, and
+    # WTNCA_NOSYSMENU 4, so the hidden icon's spot doesn't open its menu.
+    options = (ctypes.c_uint32 * 2)(7, 7)
+    ctypes.windll.uxtheme.SetWindowThemeAttribute(ctypes.c_void_p(hwnd), 1, ctypes.byref(options),
+                                                  ctypes.sizeof(options))
+    # Redraw the frame: SWP_NOSIZE 1, NOMOVE 2, NOZORDER 4, NOACTIVATE 0x10, FRAMECHANGED 0x20.
+    ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(hwnd), None, 0, 0, 0, 0, 0x37)
+
+
+def style_title_bar(window, hide_text=False):
+    """Windows 11: the title bar in the launcher's colours, through DwmSetWindowAttribute (DWMWA_BORDER_COLOR 34, DWMWA_CAPTION_COLOR 35, DWMWA_TEXT_COLOR 36). Windows 10
+    has no such attributes and ignores them; elsewhere the desktop draws the title bar.
+    Tk makes a window's frame (which owns the title bar) only when the window is first shown, so this waits for that
+    (<Map>); wm_frame() then gives the frame's handle."""
     if not IS_WINDOWS:
         return
-    try:
-        window.update_idletasks()
-        hwnd = ctypes.windll.user32.GetParent(window.winfo_id()) or window.winfo_id()
-        dwm = ctypes.windll.dwmapi
 
-        def put(attribute, value):
-            v = ctypes.c_int(value)
-            return dwm.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(v), ctypes.sizeof(v)) == 0
-
-        if not put(20, 1):
-            put(19, 1)
-
-        def colorref(hex_colour):  # "#rrggbb" -> 0x00bbggrr
-            r, g, b = (int(hex_colour[i:i + 2], 16) for i in (1, 3, 5))
-            return r | (g << 8) | (b << 16)
-
-        put(35, 0x000000)  # caption: black
-        put(36, colorref(FG))  # title text
-        put(34, 0x000000)  # border
-    except (AttributeError, OSError, tk.TclError, ValueError):
-        pass
-    plain_title_bar(window)
-
-
-def plain_title_bar(window):
-    """Windows: no icon and no name in the title bar, only its buttons (user, 23 Dec). The window keeps both, so the taskbar
-    and Alt+Tab still show them: only their drawing is turned off (SetWindowThemeAttribute, WTA_NONCLIENT, with
-    WTNCA_NODRAWCAPTION | WTNCA_NODRAWICON). Does nothing elsewhere or if Windows refuses; Linux window managers draw
-    their own bars."""
-    if not IS_WINDOWS:
-        return
-    try:
-        hwnd = ctypes.c_void_p(ctypes.windll.user32.GetParent(window.winfo_id()) or window.winfo_id())
-        options = (ctypes.c_uint32 * 2)(0x1 | 0x2, 0x1 | 0x2)  # WTA_OPTIONS: flags, mask
-        ctypes.windll.uxtheme.SetWindowThemeAttribute(hwnd, 1, ctypes.byref(options), ctypes.sizeof(options))
-        # Redraw the frame: SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED.
-        ctypes.windll.user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x1 | 0x2 | 0x4 | 0x10 | 0x20)
-    except (AttributeError, OSError, tk.TclError, ValueError):
-        pass
-
-
-_ART = {}
-
-
-def art(name):
-    """A picture from art/ (tools/make_launcher_art.py), loaded once; None when it's missing or Tk can't read it."""
-    if name not in _ART:
+    def apply(_event=None):
         try:
-            _ART[name] = tk.PhotoImage(file=str(resource_dir() / "art" / name))
-        except (tk.TclError, RuntimeError):
-            _ART[name] = None
-    return _ART[name]
+            hwnd = int(window.wm_frame(), 16)
+            if not hwnd:
+                return
+            dark = ctypes.c_int(1)  # Windows 10's title bar has no colours, only dark or light
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 20, ctypes.byref(dark),
+                                                       ctypes.sizeof(dark))
+            for attribute, colour in ((34, ui.EDGE), (35, ui.BG), (36, ui.FG)):
+                rgb = int(colour[1:], 16)
+                colorref = ctypes.c_uint32(((rgb & 0xFF) << 16) | (rgb & 0xFF00) | (rgb >> 16))  # 0x00BBGGRR
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), attribute, ctypes.byref(colorref),
+                                                           ctypes.sizeof(colorref))
+            if hide_text:
+                hide_title_bar_text(hwnd)
+        except (AttributeError, OSError, ValueError, tk.TclError):
+            pass
+
+    if window.winfo_ismapped():
+        apply()
+    else:
+        # Once: <Map> also fires for every child widget shown later, so keep only the window's own first one.
+        def first_map(event):
+            if event.widget is window:
+                window.unbind("<Map>", binding)
+                apply()
+        binding = window.bind("<Map>", first_map, add="+")
 
 
-def ground_colour(y, height):
-    """The ground's colour at height y of a GroundBar (its gradient), for widgets standing on it: Tk widgets can't be
-    see-through, so they take the colour behind them."""
-    t = max(0.0, min(1.0, y / max(1, height - 1)))
-    a = [int(GROUND_TOP[i:i + 2], 16) for i in (1, 3, 5)]
-    b = [int(GROUND_BOTTOM[i:i + 2], 16) for i in (1, 3, 5)]
-    return "#" + "".join(f"{int(x + (y2 - x) * t):02x}" for x, y2 in zip(a, b))
-
-
-class PosterHeader(tk.Canvas):
-    """The top of the launcher and installer, laid out as 007's (user, 6 Dec): the artwork (art/header_<size>.png:
-    the logo on the left, the figure in the middle). size "L" in the launcher, "S" in the installer. The space at the
-    right is the caller's (put() / text_right()): the launcher's language buttons, update notice, PLAY and version, the
-    installer's slogan. Without the picture: the title as text."""
-
-    def __init__(self, parent, size="L", height=None):
-        import launcher_text
-        picture = art(f"header_{size}.png")
-        height = height or (picture.height() if picture else (170 if size == "L" else 150))
-        super().__init__(parent, height=height, bg=BG, highlightthickness=0, bd=0)
-        self.left = 40 if size == "L" else 34
-        if picture:
-            self.create_image(0, 0, image=picture, anchor="nw")
-        else:
-            self.create_text(self.left, 36, text=GAME_TITLE.get(launcher_text.language(), TITLE_TEXT), anchor="nw",
-                             font=TITLE_FONT, fill=ACCENT)
-
-    def put(self, widget, x, y, anchor="ne"):
-        """A widget in the header; x from the right edge when anchor is on the right (ne, e, se)."""
-        item = self.create_window(0, y, window=widget, anchor=anchor)
-        right = anchor.endswith("e")
-
-        def move(_e=None):
-            self.coords(item, self.winfo_width() - x if right else x, y)
-        self.bind("<Configure>", move, add="+")
-        move()
-        return item
-
-    def text_right(self, x, y, **kw):
-        """Text at x from the right edge; it follows the edge when the window is resized."""
-        item = self.create_text(max(0, self.winfo_width() - x), y, anchor=kw.pop("anchor", "ne"), **kw)
-        self.bind("<Configure>", lambda e: self.coords(item, e.width - x, y), add="+")
-        return item
-
-
-class GroundBar(tk.Canvas):
-    """The bottom of the launcher and installer: the rusty wall (art/ground.png), the buttons standing on it.
-    add(widget, side, row): left-hand widgets go left to right, right-hand ones right to left; rows are the lines of
-    the bar. Widgets take the ground's colour behind them (bg_at). From 007's launcher (6 Dec)."""
-
-    PAD = 34
-
-    def __init__(self, parent, height=108, rows=(38, 84)):
-        super().__init__(parent, height=height, bg=GROUND_BOTTOM, highlightthickness=0, bd=0)
-        self.rows = rows
-        self.items = []  # (item, widget, side, row, gap)
-        ground = art("ground.png")
-        if ground:
-            self.create_image(0, 0, image=ground, anchor="nw")
-        else:
-            self.configure(bg=GROUND_TOP)
-        self.bind("<Configure>", lambda _e: self.layout())
-
-    def bg_at(self, row):
-        ground = art("ground.png")
-        return ground_colour(self.rows[row], ground.height() if ground else int(self["height"]))
-
-    def add(self, widget, side="left", row=0, gap=10):
-        item = self.create_window(0, self.rows[row], window=widget, anchor="w" if side == "left" else "e")
-        self.items.append((item, widget, side, row, gap))
-        self.after_idle(self.layout)
-        return item
-
-    def add_text(self, side="left", row=1, gap=10, **kw):
-        """Text standing on the ground (no box around it). Returns the item; change it with itemconfigure."""
-        item = self.create_text(0, self.rows[row], anchor="w" if side == "left" else "e", **kw)
-        self.items.append((item, None, side, row, gap))
-        self.after_idle(self.layout)
-        return item
-
-    def layout(self):
-        width = self.winfo_width()
-        if width <= 1:
-            return
-        x = {(side, row): (self.PAD if side == "left" else width - self.PAD) for _, _, side, row, _ in self.items}
-        for item, widget, side, row, gap in self.items:
-            if widget is not None:
-                w = widget.winfo_reqwidth()
-            else:
-                box = self.bbox(item)
-                w = box[2] - box[0] if box else 0
-            key = (side, row)
-            self.coords(item, x[key], self.rows[row])
-            x[key] += (w + gap) if side == "left" else -(w + gap)
-
-    def row_width(self, side, row):
-        """How wide the widgets and text on one side of a row are, with their gaps."""
-        total = 0
-        for item, widget, s_, r, gap in self.items:
-            if s_ == side and r == row:
-                if widget is not None:
-                    total += widget.winfo_reqwidth() + gap
-                else:
-                    box = self.bbox(item)
-                    total += (box[2] - box[0] if box else 0) + gap
-        return total
-
-
-def make_root(title):
+def make_root(title, hide_title_text=True):
+    ui.follow_screen()
     root = tk.Tk()
     root.title(title)
-    root.configure(bg=BG)
+    root.configure(bg=ui.BG)
+    style_title_bar(root, hide_title_text)
     icon = resource_dir() / "icon.ico"
     png = resource_dir() / "icon.png"  # Linux: Tk takes window icons as pictures, not .ico files
     try:
@@ -2298,30 +1866,15 @@ def make_root(title):
             root.iconphoto(True, tk.PhotoImage(file=str(png)))
     except tk.TclError:
         pass
-    setup_style(root)
-    dark_title_bar(root)
-    # Windows 10 paints the bar only on the next frame change: once more when the window first shows.
-    root.bind("<Map>", lambda e: (dark_title_bar(root), root.unbind("<Map>")) if e.widget is root else None, add="+")
     return root
 
 
 if __name__ == "__main__":
     r = make_root(f"{APP_NAME} - Install & Play")
-    r.geometry("760x720")
+    r.geometry("{}x{}".format(*ui.px(ui.WINDOW)))
     import launcher_text
 
-    def show(language=None, iso="", folder=None, game_language=None):
-        """The install view, rebuilt in the disc's language when the disc changes it (as the launcher does)."""
-        for w in r.winfo_children():
-            w.destroy()
-        if language:
-            launcher_text.set_language(language)
-        v = InstallView(r, on_language=lambda code, iso_, folder_, game: show(code, iso_, folder_, game),
-                        language_choice=launcher_text.language(), iso=iso, game_language=game_language)
-        if folder:
-            v.dir_var.set(folder)
-        v.pack(fill="both", expand=True)
-
     start = launcher_text.system_language()  # Windows' language if a supported disc has it, else English
-    show(start if start in editions.installer_codes(supported_editions()) else "en")
+    launcher_text.set_language(start if start in editions.installer_codes(supported_editions()) else "en")
+    InstallView(r, language_choice=launcher_text.language()).pack(fill="both", expand=True)
     r.mainloop()
