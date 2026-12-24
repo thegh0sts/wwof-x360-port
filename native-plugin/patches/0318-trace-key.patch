@@ -1,0 +1,140 @@
+From: wwof
+Subject: [PATCH] BOTS_GFX_TRACE_KEY: F8 traces, with each draw's positions and constants
+
+BOTS_GFX_TRACE_KEY=1: F8 starts a trace-now window (0097) while the picture is wrong, and each colour draw also prints its
+index range, its vertices' extent and its vertex constants. With BOTS_TRACE_PROBE=x,y (0118) the draw that painted a
+pixel can be named and its data read. Off unless set.
+
+---
+diff --git a/src/gfx/vk/draw.cpp b/src/gfx/vk/draw.cpp
+index d3dc2ec..6d9a7d8 100644
+--- a/src/gfx/vk/draw.cpp
++++ b/src/gfx/vk/draw.cpp
+@@ -2785,6 +2785,64 @@ void Renderer::IssueDraw(const rg::RegisterFile& regs, const ShaderLoad& vs, con
+         }
+       }
+     }
++    if (trace_frames_left_ > 0 && TraceKeyOn() && pshader && attachments.color[0]) {  // wwof (0318)
++      std::string line = "  detail:";
++      uint32_t lo = 0, hi = count ? count - 1 : 0;
++      if (const uint8_t* isrc = dma ? memory_(draw.index_base) : nullptr) {
++        const xe::Endian ie = IndexEndian(draw.index_endian, index32);
++        lo = UINT32_MAX, hi = 0;
++        for (uint32_t i = 0; i < count; ++i) {
++          uint32_t v;
++          if (index32) {
++            std::memcpy(&v, isrc + 4 * size_t(i), 4);
++            v = xe::GpuSwap(v, ie);
++          } else {
++            uint16_t h;
++            std::memcpy(&h, isrc + 2 * size_t(i), 2);
++            v = xe::GpuSwap(h, ie);
++          }
++          lo = std::min(lo, v), hi = std::max(hi, v);
++        }
++      }
++      line += fmt::format(" index {:08X} {}..{}", uint32_t(draw.index_base), lo, hi);
++      if (!vshader->vertex_bindings().empty()) {
++        // The first three words as a position: this game's meshes and particles keep theirs there or two words on.
++        const auto& binding = vshader->vertex_bindings()[0];
++        const auto fetch = regs.GetVertexFetch(binding.fetch_constant);
++        const uint8_t* data = memory_(fetch.address << 2);
++        const uint32_t held = binding.stride_words ? uint32_t(fetch.size) / binding.stride_words : 0;
++        line += fmt::format(" vb {:08X} holds {}", uint32_t(fetch.address << 2), held);
++        for (uint32_t at : {0u, 2u}) {
++          float low[3] = {1e30f, 1e30f, 1e30f}, high[3] = {-1e30f, -1e30f, -1e30f};
++          uint32_t bad = 0;
++          for (uint32_t i = 0; data && at + 3 <= binding.stride_words && i < std::min(held, hi + 1); ++i) {
++            for (uint32_t c = 0; c < 3; ++c) {
++              uint32_t w;
++              std::memcpy(&w, data + 4 * (size_t(i) * binding.stride_words + at + c), 4);
++              w = xe::GpuSwap(w, fetch.endian);
++              float f;
++              std::memcpy(&f, &w, 4);
++              if (!(f > -1e30f && f < 1e30f)) {
++                ++bad;
++                continue;
++              }
++              low[c] = std::min(low[c], f), high[c] = std::max(high[c], f);
++            }
++          }
++          line += fmt::format(" pos+{} [{:g} {:g} {:g} .. {:g} {:g} {:g}] bad {}", at, low[0], low[1], low[2], high[0],
++                              high[1], high[2], bad);
++        }
++      }
++      line += "\n  vk";
++      for (uint32_t c = 0; c < 256; ++c) {
++        const uint32_t* v = &regs.values[rg::XE_GPU_REG_SHADER_CONSTANT_000_X + 4 * c];
++        if (!(v[0] | v[1] | v[2] | v[3])) continue;
++        float f[4];
++        std::memcpy(f, v, sizeof(f));
++        line += fmt::format(" {}({:g} {:g} {:g} {:g})", c, f[0], f[1], f[2], f[3]);
++      }
++      std::fprintf(stderr, "%s\n", line.c_str());
++    }
+     // Where the draw can land (BOTS_DRAW_TRACE): scissor, write bound, guest samples per pixel, viewport, and a
+     // rectangle list's vertex positions (XDK clears and copies).
+     std::string verts;
+diff --git a/src/gfx/vk/present.cpp b/src/gfx/vk/present.cpp
+index 58aa575..44610fb 100644
+--- a/src/gfx/vk/present.cpp
++++ b/src/gfx/vk/present.cpp
+@@ -20,6 +20,10 @@
+ #include "smaa_data.h"
+ #include "../../instr_state.h"
+ 
++#ifdef _WIN32
++extern "C" __declspec(dllimport) short __stdcall GetAsyncKeyState(int);  // BOTS_GFX_TRACE_KEY
++#endif
++
+ namespace bots::gfx::vk {
+ namespace {
+ 
+@@ -502,7 +506,17 @@ void Renderer::PollTraceTrigger() {
+     return;
+   }
+   const bool by_shader = trace_ps_wait_ > 1 && --trace_ps_wait_ == 1;  // wwof (0317); stays at 1: once a run
+-  if (!by_shader) {
++  // wwof (0318): BOTS_GFX_TRACE_KEY=1 (Windows): F8 starts one too, as often as pressed.
++  bool by_key = false;
++#ifdef _WIN32
++  if (TraceKeyOn()) {
++    static bool was_down = false;
++    const bool down = (GetAsyncKeyState(0x77 /* VK_F8 */) & 0x8000) != 0;
++    by_key = down && !was_down;
++    was_down = down;
++  }
++#endif
++  if (!by_shader && !by_key) {
+     if (++trace_poll_ % 30) return;
+     std::error_code ec;
+     if (!std::filesystem::exists("trace-now", ec)) return;
+@@ -517,7 +531,7 @@ void Renderer::PollTraceTrigger() {
+   trace_dumped_.clear();
+   std::fprintf(stderr, "=== draw trace start: %u frames, from draw %llu ===\n", frames,
+                (unsigned long long)stats_.draws + 1);
+-  REXLOG_INFO("gfx native: draw trace for {} frames ({})", frames, by_shader ? "BOTS_GFX_TRACE_PS" : "trace-now found");
++  REXLOG_INFO("gfx native: draw trace for {} frames ({})", frames, by_shader ? "BOTS_GFX_TRACE_PS" : by_key ? "F8" : "trace-now found");
+ }
+ 
+ bool Renderer::Present(uint32_t address, VkImage target, VkImageView target_view, uint32_t width, uint32_t height,
+diff --git a/src/gfx/vk/renderer.h b/src/gfx/vk/renderer.h
+index cd818ce..1a42b3f 100644
+--- a/src/gfx/vk/renderer.h
++++ b/src/gfx/vk/renderer.h
+@@ -1236,6 +1236,15 @@ class Renderer : public Pm4Sink {
+   void ProbeDraw(Image* target, int tag = 0);
+   void PrintProbes();
+   void PollTraceTrigger();
++  // wwof (0318): BOTS_GFX_TRACE_KEY=1: F8 starts a trace, and traces print each colour draw's indices, positions and
++  // vertex constants (which object is it, and are they sane).
++  static bool TraceKeyOn() {
++    static const bool on = [] {
++      const char* v = std::getenv("BOTS_GFX_TRACE_KEY");
++      return v && *v == '1';
++    }();
++    return on;
++  }
+   // False on GPUs without BC (DXT) texture formats, such as Apple's before A16 (the A15 Apple TV 4K): those textures
+   // are decoded on the CPU instead. BOTS_GFX_DECODE_BC=1 forces the decoding anywhere.
+   bool bc_textures_ = true;

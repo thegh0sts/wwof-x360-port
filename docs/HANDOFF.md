@@ -51,6 +51,18 @@ translator has the same change. Native 0314 (diagnostic) deleted.
 they stay, F9 dump at scale 2. A/B tests of 22 Dec: SCALED_HALF_PIXEL=guest is white (expected), VPOS_CENTRE=1 reported the
 same (probably run in the same window, so not a valid test).
 
+### Mission 2 turret: giant surfaces, not smoke (24 Dec 14:00, user's video + trace_smoke_on/off.txt): investigating
+
+- Seen with full_res_lighting on AND off, at BOTS_GFX_RENDER_SCALE=2, run from the repo (so render threads off: not a
+  threading bug). The video (off): a huge opaque, lit, textured surface behind the wall and fence covers the sky and changes
+  every few frames. An object with bad position data is the working guess.
+- **Ruled out by the traces:** the top-left-corner theory below (vc5 = 1 1, vc4 = half a texel: right; distortion_source is
+  this frame's copy). The traced heat_shimmer quad is a full-screen, red-tinted one (probably the "hit" effect), not the
+  steam. Also ruled out: rounding in the game's constant instancing (copy = trunc((index + 0.5) / total)).
+- Native 0318 (diagnostic): BOTS_GFX_TRACE_KEY=1: F8 traces, with each draw's index range, vertex extent and constants;
+  with BOTS_TRACE_PROBE=420,60 the draw that painted the sky there can be named.
+- Suspect to test: BOTS_GFX_HOT_PAGES=0 (stale copies of vertex data the game rewrites every frame).
+
 ### Turret steam as flat squares (issue #7, item 3): investigating (24 Dec 11:00, user: "move onto fixing the turret smoke bug")
 
 - The effect (m240_steam.xml) draws template heat_shimmer: pixel shader **63CD78CCAA55D59B** (from
