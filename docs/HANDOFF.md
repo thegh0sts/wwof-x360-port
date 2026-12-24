@@ -51,6 +51,22 @@ translator has the same change. Native 0314 (diagnostic) deleted.
 they stay, F9 dump at scale 2. A/B tests of 22 Dec: SCALED_HALF_PIXEL=guest is white (expected), VPOS_CENTRE=1 reported the
 same (probably run in the same window, so not a valid test).
 
+### Turret steam as flat squares (issue #7, item 3): investigating (24 Dec 11:00, user: "move onto fixing the turret smoke bug")
+
+- The effect (m240_steam.xml) draws template heat_shimmer: pixel shader **63CD78CCAA55D59B** (from
+  deferred_geometry_deprecated.diesel; ID method checked: 272 of the game's pixel shaders match earlier traces). It reads
+  heat_dist_bm (t0: offset (xy - 0.5) * 0.032, alpha) and **distortion_source** (t1, a copy of the scene) at the pixel's own
+  place, alpha blended. No colour of its own.
+- distortion_source (compiled/x360/data/settings/layers.xmb): alias of `temp` with render_settings lowres_lighting=true (the
+  game's 1120x640, drawn before lighting_upscale), else of `back_buffer`. The tester had full_res_lighting ON (18 Dec log), so
+  the back_buffer path, which the 360 game may never use.
+- The video (static camera): the square is about 0.2-0.25 opaque over a nearly flat beige picture (about R122 G101 B70) with soft
+  dark lines, not the scene behind it. Not a gamma error (fits dark pixels only). Best match: the top left corner of the screen.
+  The vertex shader's uv = c4 + 0.5 + (c6 * 2 - 1 + c5) / 2 + c5 * ndc / 2 (c4 render_target_texel_offset, c5 vp_size, c6
+  vp_offset): **c5 = 0 would read the top left corner everywhere. A theory, not proven.**
+- Native 0317 (diagnostic): BOTS_GFX_TRACE_PS=<hash> traces 2 frames by itself, 90 frames after that shader is first drawn.
+  Next: the user's run at the mission 2 turret: read vc4-vc6, t1's address and the resolve before the draw.
+
 ### 007's launcher design, FPS overlay and achievement pop-up (24 Dec 10:20, user: "copy ... from QOS", "keep the wanted colour theme")
 
 Not built or tried on Windows yet. For 0.1.8: **a game change** (GAME_VERSION and WWOF_RELEASE go up with VERSION at the

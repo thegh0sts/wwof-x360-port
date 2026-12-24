@@ -1,0 +1,71 @@
+From: wwof
+Subject: [PATCH] BOTS_GFX_TRACE_PS: a draw trace started by a pixel shader
+
+BOTS_GFX_TRACE_PS=<hash> starts a trace-now window (0097) by itself 90 frames after that pixel shader is first drawn, for
+effects too short to time by hand (the turret's heat shimmer: 63CD78CCAA55D59B). Off unless set.
+
+---
+diff --git a/src/gfx/vk/draw.cpp b/src/gfx/vk/draw.cpp
+index 755ea5d..d3dc2ec 100644
+--- a/src/gfx/vk/draw.cpp
++++ b/src/gfx/vk/draw.cpp
+@@ -1297,6 +1297,16 @@ void Renderer::IssueDraw(const rg::RegisterFile& regs, const ShaderLoad& vs, con
+     const char* v = std::getenv("BOTS_DRAW_TRACE");
+     return v && *v == '1';
+   }();
++  // wwof (0317): BOTS_GFX_TRACE_PS=<pixel shader hash, hex>: a trace window by itself, 90 frames after that shader is
++  // first drawn (an effect too short to time a trace-now file for).
++  static const uint64_t trace_ps = [] {
++    const char* v = std::getenv("BOTS_GFX_TRACE_PS");
++    return v ? std::strtoull(v, nullptr, 16) : 0ull;
++  }();
++  if (trace_ps && !trace_ps_wait_ && pshader && pshader->ucode_data_hash() == trace_ps) {
++    trace_ps_wait_ = 90;
++    REXLOG_INFO("gfx native: BOTS_GFX_TRACE_PS shader drawn: tracing in 90 frames");
++  }
+   const bool trace = trace_always || trace_frames_left_ > 0;  // qos (0097): or a trace-now window
+   trace_textures_ = trace;
+   static const bool trace_signs = std::getenv("BOTS_TRACE_SIGNS") != nullptr;  // fetch swizzle/signs/exp_adjust
+diff --git a/src/gfx/vk/present.cpp b/src/gfx/vk/present.cpp
+index c20deb2..58aa575 100644
+--- a/src/gfx/vk/present.cpp
++++ b/src/gfx/vk/present.cpp
+@@ -501,10 +501,13 @@ void Renderer::PollTraceTrigger() {
+     }
+     return;
+   }
+-  if (++trace_poll_ % 30) return;
+-  std::error_code ec;
+-  if (!std::filesystem::exists("trace-now", ec)) return;
+-  std::filesystem::remove("trace-now", ec);
++  const bool by_shader = trace_ps_wait_ > 1 && --trace_ps_wait_ == 1;  // wwof (0317); stays at 1: once a run
++  if (!by_shader) {
++    if (++trace_poll_ % 30) return;
++    std::error_code ec;
++    if (!std::filesystem::exists("trace-now", ec)) return;
++    std::filesystem::remove("trace-now", ec);
++  }
+   static const uint32_t frames = [] {
+     const char* v = std::getenv("BOTS_DRAW_TRACE_FRAMES");
+     const int n = v ? std::atoi(v) : 2;
+@@ -514,7 +517,7 @@ void Renderer::PollTraceTrigger() {
+   trace_dumped_.clear();
+   std::fprintf(stderr, "=== draw trace start: %u frames, from draw %llu ===\n", frames,
+                (unsigned long long)stats_.draws + 1);
+-  REXLOG_INFO("gfx native: draw trace for {} frames (trace-now found)", frames);
++  REXLOG_INFO("gfx native: draw trace for {} frames ({})", frames, by_shader ? "BOTS_GFX_TRACE_PS" : "trace-now found");
+ }
+ 
+ bool Renderer::Present(uint32_t address, VkImage target, VkImageView target_view, uint32_t width, uint32_t height,
+diff --git a/src/gfx/vk/renderer.h b/src/gfx/vk/renderer.h
+index 0b172f8..cd818ce 100644
+--- a/src/gfx/vk/renderer.h
++++ b/src/gfx/vk/renderer.h
+@@ -1226,6 +1226,7 @@ class Renderer : public Pm4Sink {
+   // pixel shader met in that window once (microcode + its non-zero constants at that draw).
+   uint32_t trace_frames_left_ = 0;
+   uint64_t trace_poll_ = 0;
++  uint32_t trace_ps_wait_ = 0;  // wwof (0317): frames until BOTS_GFX_TRACE_PS's trace, 1 once done
+   std::unordered_set<uint64_t> trace_dumped_;
+   // qos (0118): BOTS_TRACE_PROBE=x,y (guest pixels): in a trace-now window, after every draw into a colour target,
+   // that pixel of colour target 0 is copied out (probe_), and printed once the GPU is done ("probe draw N: ...").
