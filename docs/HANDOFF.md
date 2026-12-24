@@ -10,7 +10,7 @@ whenever something is found, decided or changed, not only at the end of a sessio
 
 ## Resume here (updated 2026-12-22)
 
-### Release 0.2.0 (prepared 24 Dec 15:55, user: "release as 0.2.0"; was going to be 0.1.8)
+### Release 0.2.0: **published 24 Dec 16:28** (tag at ec2366d; exe, Linux program and .tar.gz attached; wwof18 on `sdk`)
 
 VERSION, GAME_VERSION and WWOF_RELEASE 0.2.0 (installs rebuild). **SDK bundle wwof18**, not wwof17: the user's PC packed a wwof17
 at 10:43, before native 0319-0321, and an install keeps an SDK whose bundle name matches. wwof17 was never uploaded. OWN_PATCHES
