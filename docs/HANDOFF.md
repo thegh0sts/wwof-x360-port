@@ -62,6 +62,13 @@ same (probably run in the same window, so not a valid test).
 - Native 0318 (diagnostic): BOTS_GFX_TRACE_KEY=1: F8 traces, with each draw's index range, vertex extent and constants;
   with BOTS_TRACE_PROBE=420,60 the draw that painted the sky there can be named.
 - Suspect to test: BOTS_GFX_HOT_PAGES=0 (stale copies of vertex data the game rewrites every frame).
+- **Intermittent (14:17, user):** not seen in the F8 run (wwof_298.log, trace_glitch.txt empty), though it reached the same
+  third section (about 66 resolves and 112 transfers a frame) and stayed 100 s. The glitch run (wwof_297.log, video from
+  about 13:56) had one more load: a restart from the pause menu in the section before. Not proven to matter. The upload
+  ring fills at loads in both kinds of run, so that isn't the cause by itself. One clean run with BOTS_GFX_HOT_PAGES=0 proves
+  nothing while it's intermittent: get an F8 trace of a bad frame first.
+- Seen while reading the code, separate and unproven: a draw's vertex reads are noted before the mid-frame flush for a full
+  ring (IssueDraw), so a later upload to those pages can be hoisted ahead of that draw (one draw, one frame).
 
 ### Turret steam as flat squares (issue #7, item 3): investigating (24 Dec 11:00, user: "move onto fixing the turret smoke bug")
 
