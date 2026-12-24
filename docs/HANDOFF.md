@@ -354,7 +354,10 @@ BDFA2B4553CD6828) blends 3x3 shadow map texels by frac(uv * c20 + 0.5), c20 = 13
 has 2600 / 3900 host texels: the fetched texel changes inside a guest texel while the weights don't know, which gives checks
 and dashes. Simulated: smooth at 1x, the user's pattern at 2x and 3x. Two fixes: (a) fetch the host texel at the guest texel's
 centre (the 360's soft edge); (b) c20 times the scale and fetch offsets on the host grid (sharp and smooth; the
-BOTS_GFX_SCALED_DEPTH_WEIGHTS switch alone does only the offsets half). Asked the user which.
+BOTS_GFX_SCALED_DEPTH_WEIGHTS switch alone does only the offsets half). **User chose (b), 15:31: native 0321, not tested yet.**
+Any pixel shader reading a depth texture whose exact size is one of its constants gets the host size there and host texel
+offsets; only the sun pass does in the traces. Log once: "gfx native: shadow filter of ps ... on the scaled map: 1300x1300 ->
+...". BOTS_GFX_SHARP_SHADOWS=0: as before.
 
 Blocky stair-stepped shadow edges with a dotted rim (user screenshot 18:54, render scale 2): the shadow map's own
 texel size (cascaded, 4 slices in quarters of one `shadow_depth` target, core\shaders\shadow_processor.xml slices

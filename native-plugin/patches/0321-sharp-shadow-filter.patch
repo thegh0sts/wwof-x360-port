@@ -1,0 +1,89 @@
+From: wwof
+Subject: [PATCH] The sun shadow filter follows the scaled shadow map
+
+The game blends 3x3 shadow map texels with fractions of the map's guest size, a pixel shader constant. At a render scale
+the map has more texels, so shadow edges came out as checks and dashes. The constant becomes the host size and the fetch
+offsets host texels: smooth edges, as sharp as the scaled map. BOTS_GFX_SHARP_SHADOWS=0: as before.
+
+---
+diff --git a/src/gfx/vk/draw.cpp b/src/gfx/vk/draw.cpp
+index 1e1849b..8aec4f9 100644
+--- a/src/gfx/vk/draw.cpp
++++ b/src/gfx/vk/draw.cpp
+@@ -1315,6 +1315,20 @@ void Renderer::IssueDraw(const rg::RegisterFile& regs, const ShaderLoad& vs, con
+   // qos: fetch constants bound to resolve destinations (host images at the render scale), for the translator's
+   // textures_resolution_scaled (texture weights and fetch offsets on the host texel grid; SDK patch 0014).
+   uint32_t textures_resolution_scaled = 0;
++  // wwof (0321): the sun shadow pass (ps BDFA2B4553CD6828) blends 3x3 shadow map texels by frac(uv * c20 + 0.5), c20 the
++  // map's guest size. At a render scale the map has more texels than that, so the texel read changed in the middle of a
++  // blend: checks and dashes along every shadow edge. The constant becomes the host size and the fetch offsets host
++  // texels, so the blend fits again: smooth, and as sharp as the scaled map. Any pixel shader reading a depth texture
++  // whose exact size is one of its constants. BOTS_GFX_SHARP_SHADOWS=0: as before.
++  struct ShadowFilter {
++    float guest[2] = {}, host[2] = {};
++    bool on = false;
++    bool Matches(const uint32_t* c) const {
++      float v[4];
++      std::memcpy(v, c, sizeof(v));
++      return v[0] == guest[0] && v[1] == guest[1] && v[2] == 0.0f && v[3] == 0.0f;
++    }
++  } shadow_filter;
+   for (uint32_t i = 0; i < 32; ++i) texture_swizzles[i] = xe::XE_GPU_TEXTURE_SWIZZLE_RGBA, texture_signs[i] = 0;
+   draw_reads_.clear();
+   // At most 32 fetch constants, two bindings each (3D-or-stacked fetches); fixed arrays, no allocation per draw.
+@@ -1375,6 +1389,35 @@ void Renderer::IssueDraw(const rg::RegisterFile& regs, const ShaderLoad& vs, con
+         }();
+         if (resolved->format != VK_FORMAT_R32_SFLOAT || scaled_depth_weights) {
+           textures_resolution_scaled |= UINT32_C(1) << binding.fetch_constant;
++        } else if (stage == 1 && pshader && scale_ != 1.0f &&
++                   (fetch.format == xe::TextureFormat::k_24_8 || fetch.format == xe::TextureFormat::k_24_8_FLOAT)) {
++          static const bool sharp = [] {  // wwof (0321)
++            const char* v = std::getenv("BOTS_GFX_SHARP_SHADOWS");
++            return !(v && *v == '0');
++          }();
++          ShadowFilter filter;
++          filter.guest[0] = float(uint32_t(fetch.size_2d.width) + 1);
++          filter.guest[1] = float(uint32_t(fetch.size_2d.height) + 1);
++          filter.host[0] = float(resolved->width), filter.host[1] = float(resolved->height);
++          for (uint32_t i = 0; sharp && !filter.on && i < 4; ++i) {
++            for (uint64_t bits = pshader->constant_register_map().float_bitmap[i]; bits; bits &= bits - 1) {
++              if (filter.Matches(&regs.values[rg::XE_GPU_REG_SHADER_CONSTANT_256_X + (i << 8) +
++                                              (std::countr_zero(bits) << 2)])) {
++                filter.on = true;
++                break;
++              }
++            }
++          }
++          if (filter.on) {
++            shadow_filter = filter;
++            textures_resolution_scaled |= UINT32_C(1) << binding.fetch_constant;
++            static bool logged = false;
++            if (!logged) {
++              logged = true;
++              REXLOG_INFO("gfx native: shadow filter of ps {:016X} on the scaled map: {}x{} -> {}x{}",
++                          pshader->ucode_data_hash(), filter.guest[0], filter.guest[1], filter.host[0], filter.host[1]);
++            }
++          }
+         }
+         texture_swizzles[binding.fetch_constant] = swizzle;
+         texture_signs[binding.fetch_constant] = rg::texture_util::SwizzleSigns(fetch);
+@@ -1905,6 +1948,8 @@ void Renderer::IssueDraw(const rg::RegisterFile& regs, const ShaderLoad& vs, con
+         }
+       }
+     }
++    const bool shadow = shadow_filter.on && index == Translator::kConstantBufferFloatPixel;  // wwof (0321)
++    if (shadow) key = 0;
+     if (reuse(index, key, shader)) return;
+     const uint32_t n = shader ? shader->constant_register_map().float_count : 0;
+     const VkDeviceSize size = 16 * std::max(n, 1u);
+@@ -1913,7 +1958,9 @@ void Renderer::IssueDraw(const rg::RegisterFile& regs, const ShaderLoad& vs, con
+     std::memset(p, 0, size);
+     for (uint32_t i = 0; shader && i < 4; ++i) {
+       for (uint64_t bits = shader->constant_register_map().float_bitmap[i]; bits; bits &= bits - 1) {
+-        std::memcpy(p, &regs.values[first_register + (i << 8) + (std::countr_zero(bits) << 2)], 16);
++        const uint32_t* const value = &regs.values[first_register + (i << 8) + (std::countr_zero(bits) << 2)];
++        std::memcpy(p, value, 16);
++        if (shadow && shadow_filter.Matches(value)) std::memcpy(p, shadow_filter.host, sizeof(shadow_filter.host));
+         p += 16;
+       }
+     }
