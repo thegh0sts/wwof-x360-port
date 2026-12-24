@@ -51,6 +51,24 @@ translator has the same change. Native 0314 (diagnostic) deleted.
 they stay, F9 dump at scale 2. A/B tests of 22 Dec: SCALED_HALF_PIXEL=guest is white (expected), VPOS_CENTRE=1 reported the
 same (probably run in the same window, so not a valid test).
 
+### Mission 2 turret: the flat square (issue #7, item 3): cause found, native 0319 written, **not tested yet** (24 Dec)
+
+- **What it is:** the player character's breath, not turret smoke or barrel steam: db\effect\player_air_breath.xml, spawned at the
+  head once per idle animation loop (Actor.luc player_halo), so every 1.98 s in the tester's video; opacity peak 0.076 s, end
+  0.603 s, as measured. Template effect_geometry_fade_out_add (vs 3A0C55AF6C35A407, ps 74AD53B6CC523C2A: right, used fine by
+  another effect), texture smoke_streak02 (64x256 DXT5, plain grey: the shape is all in the alpha).
+- **Why flat:** `ResolvedTexture` looks up by address alone. The texture is loaded at 1E291000, where a 2560x1440 picture was
+  resolved minutes before (loading screens), so the draw sampled that. In the logs of 296, 297 and 298: "fetch at 1E291000
+  (64x256 format 20) served by resolve image 2560x1440 ... resolved 18076 frames ago" (0312's line).
+- **Fix, native 0319:** a block-compressed fetch at a resolve image's address forgets the image and loads from guest memory
+  (a resolve can't write those formats). Log: "resolve image ... dropped ...: a compressed texture (64x256 format 20) is there
+  now". BOTS_GFX_COMPRESSED_FROM_RESOLVE=1: as before.
+- Not known: which path loads the texture without a CPU write being seen (likely unwatched pages after the memory commit).
+  Uncompressed textures or videos loaded over an old resolve could still show it (SWAT Leader's garbled video: worth a look).
+- Earlier theories in this file, all wrong: m240_steam / heat_shimmer / distortion_source, c5 = 0.
+- **Separate and still open:** the giant surfaces in the user's own video (next section): in that run the breath was first
+  drawn at 13:58:32, after the video (13:56).
+
 ### Mission 2 turret: giant surfaces, not smoke (24 Dec 14:00, user's video + trace_smoke_on/off.txt): investigating
 
 - Seen with full_res_lighting on AND off, at BOTS_GFX_RENDER_SCALE=2, run from the repo (so render threads off: not a
@@ -69,22 +87,6 @@ same (probably run in the same window, so not a valid test).
   nothing while it's intermittent: get an F8 trace of a bad frame first.
 - Seen while reading the code, separate and unproven: a draw's vertex reads are noted before the mid-frame flush for a full
   ring (IssueDraw), so a later upload to those pages can be hoisted ahead of that draw (one draw, one frame).
-
-### Turret steam as flat squares (issue #7, item 3): investigating (24 Dec 11:00, user: "move onto fixing the turret smoke bug")
-
-- The effect (m240_steam.xml) draws template heat_shimmer: pixel shader **63CD78CCAA55D59B** (from
-  deferred_geometry_deprecated.diesel; ID method checked: 272 of the game's pixel shaders match earlier traces). It reads
-  heat_dist_bm (t0: offset (xy - 0.5) * 0.032, alpha) and **distortion_source** (t1, a copy of the scene) at the pixel's own
-  place, alpha blended. No colour of its own.
-- distortion_source (compiled/x360/data/settings/layers.xmb): alias of `temp` with render_settings lowres_lighting=true (the
-  game's 1120x640, drawn before lighting_upscale), else of `back_buffer`. The tester had full_res_lighting ON (18 Dec log), so
-  the back_buffer path, which the 360 game may never use.
-- The video (static camera): the square is about 0.2-0.25 opaque over a nearly flat beige picture (about R122 G101 B70) with soft
-  dark lines, not the scene behind it. Not a gamma error (fits dark pixels only). Best match: the top left corner of the screen.
-  The vertex shader's uv = c4 + 0.5 + (c6 * 2 - 1 + c5) / 2 + c5 * ndc / 2 (c4 render_target_texel_offset, c5 vp_size, c6
-  vp_offset): **c5 = 0 would read the top left corner everywhere. A theory, not proven.**
-- Native 0317 (diagnostic): BOTS_GFX_TRACE_PS=<hash> traces 2 frames by itself, 90 frames after that shader is first drawn.
-  Next: the user's run at the mission 2 turret: read vc4-vc6, t1's address and the resolve before the draw.
 
 ### 007's launcher design, FPS overlay and achievement pop-up (24 Dec 10:20, user: "copy ... from QOS", "keep the wanted colour theme")
 

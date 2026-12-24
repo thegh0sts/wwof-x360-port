@@ -1,0 +1,45 @@
+From: wwof
+Subject: [PATCH] A compressed texture is never read from an old resolve image
+
+The mission 2 turret's flat square: the player character's breath (smoke_streak02, 64x256 DXT5) is loaded where the
+loading screen was resolved, and the lookup by address alone gave the draw that old picture. A resolve cannot write a
+block-compressed format: the image is forgotten and the texture loaded from guest memory.
+
+---
+diff --git a/src/gfx/vk/texture.cpp b/src/gfx/vk/texture.cpp
+index 210eebc..06098c3 100644
+--- a/src/gfx/vk/texture.cpp
++++ b/src/gfx/vk/texture.cpp
+@@ -380,6 +380,32 @@ Renderer::Image* Renderer::ResolvedTexture(const rg::xenos::xe_gpu_texture_fetch
+     const auto it = texture_at_.find(address);
+     if (it == texture_at_.end()) return nullptr;
+     image = it->second;
++    // wwof (patch 0319): the breath of the player's character in the mission 2 turret (player_air_breath.xml,
++    // smoke_streak02, 64x256 DXT5) was a flat see-through square: its texture was loaded where the loading screen had
++    // been resolved minutes before, no CPU write was seen there (so the image stayed in texture_at_), and the lookup
++    // goes by address alone: the draw sampled that old picture. A resolve can't write a block-compressed format, so
++    // such a fetch means the memory holds something else now: forget the image and load the texture from guest memory.
++    // BOTS_GFX_COMPRESSED_FROM_RESOLVE=1: as before.
++    static const bool compressed_from_resolve = [] {
++      const char* v = std::getenv("BOTS_GFX_COMPRESSED_FROM_RESOLVE");
++      return v && *v == '1';
++    }();
++    if (!compressed_from_resolve && rg::FormatInfo::Get(uint32_t(fetch.format))->block_height > 1) {
++      static uint32_t logged = 0;
++      if (logged < 32) {
++        ++logged;
++        const auto rf = resolve_frame_.find(address);
++        REXLOG_INFO("gfx native: resolve image {:08X} ({}x{}) dropped, resolved {} frames ago: a compressed texture "
++                    "({}x{} format {}) is there now",
++                    address, image->width, image->height,
++                    rf != resolve_frame_.end() ? int64_t(frame_ - rf->second) : int64_t(-1),
++                    uint32_t(fetch.size_2d.width) + 1, uint32_t(fetch.size_2d.height) + 1, uint32_t(fetch.format));
++      }
++      texture_at_.erase(it);
++      depth_texture_at_.erase(address);
++      BumpTextureMemo();
++      return nullptr;
++    }
+   }
+   // wwof (patch 0312): a fetch served by a resolve image not resolved again for over 600 frames (10 s at 60): the
+   // garbled in-level Bink cutscenes (SWAT Leader, 20 Dec) decode into level memory a render target may have resolved
