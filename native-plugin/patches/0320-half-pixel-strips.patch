@@ -1,0 +1,123 @@
+From: wwof
+Subject: [PATCH] Full-screen passes at render scale read the pixel they write
+
+0302 / 0314 moved half-pixel viewports back so that full-screen passes cover the first host column and row; each such pass
+then read one host pixel right and down of itself, and a chain of them smeared the last rows and columns (the stretched
+strip at the bottom of the picture at 1440p and 4K). Now the viewport stays where the guest has it, and draws of up to 6
+vertices draw the uncovered left / top strip separately, moved back. BOTS_GFX_SCALED_HALF_PIXEL=shift: as before.
+
+---
+diff --git a/src/gfx/vk/draw.cpp b/src/gfx/vk/draw.cpp
+index 6d9a7d8..1e1849b 100644
+--- a/src/gfx/vk/draw.cpp
++++ b/src/gfx/vk/draw.cpp
+@@ -1710,8 +1710,16 @@ void Renderer::IssueDraw(const rg::RegisterFile& regs, const ShaderLoad& vs, con
+     if (v && std::strcmp(v, "guest") == 0) return 0;
+     if (v && std::strcmp(v, "log") == 0) return 2;
+     if (v && std::strcmp(v, "edge") == 0) return 3;
+-    return 1;
++    if (v && std::strcmp(v, "shift") == 0) return 1;
++    return 4;
+   }();
++  // wwof (0320): moving the viewport back (0302, 0314) made every full-screen pass read its source one host pixel right
++  // and down of itself: twelve or so passes in a row left the last rows and columns smeared (a stretched strip at the
++  // bottom of the picture at 1440p and 4K). The guest's own placement reads exactly the pixel it writes; it only leaves
++  // the first half guest pixel (half_pixel_edge host pixels) undrawn. So the viewport stays, and draws of up to 6
++  // vertices (full-screen triangles and quads, clears) draw that strip on its own, moved back by the same distance.
++  // Geometry goes past the edge and needs no strip. BOTS_GFX_SCALED_HALF_PIXEL=shift: the moved viewport, as before.
++  float half_pixel_edge[2] = {};
+   if (scale_ != 1.0f && half_pixel_mode) {
+     const auto vte_h = regs.Get<reg::PA_CL_VTE_CNTL>();
+     const bool clip_off = regs.Get<reg::PA_CL_CLIP_CNTL>().clip_disable;
+@@ -1730,6 +1738,20 @@ void Renderer::IssueDraw(const rg::RegisterFile& regs, const ShaderLoad& vs, con
+       const float off_i = en_offset[i] ? regs.Get<float>(offset_reg[i]) : 0.0f;
+       origin[i] = off_i + add - (clip_off ? 0.0f : std::abs(sc_i));
+       const float frac = origin[i] - std::floor(origin[i]);
++      if (half_pixel_mode == 4) {
++        const float guest = float(viewport.xy_extent[i]) / float(samples[i]);
++        const float host = float(Host(viewport.xy_offset[i] + viewport.xy_extent[i]) - Host(viewport.xy_offset[i]));
++        if (std::abs(frac - 0.5f) < (1.0f / 64.0f) && viewport.xy_extent[i] && host > 0.0f) {
++          float at = host / guest * 0.5f;
++          // Exactly on a host pixel's centre (3x): 1/64 back, so rounding can't lose that pixel.
++          if (std::abs(at - std::floor(at) - 0.5f) < (1.0f / 128.0f)) {
++            at -= 1.0f / 64.0f;
++            viewport.ndc_offset[i] -= 2.0f / 64.0f / host;
++          }
++          half_pixel_edge[i] = at;
++        }
++        continue;
++      }
+       if (std::abs(frac - 0.5f) < (1.0f / 64.0f) && viewport.xy_extent[i]) {
+         // Lands the edge 7/16 of a host pixel in: on the host centre's near side, so float rounding can't lose it.
+         // In NDC of the host viewport as drawn (Host()-rounded edges below: 1 guest pixel is 2 host at 1.5x).
+@@ -2449,6 +2471,33 @@ void Renderer::IssueDraw(const rg::RegisterFile& regs, const ShaderLoad& vs, con
+     }
+     if (eds2_) e[14] = key.restart;
+   }
++  // wwof (0320): the strip half a guest pixel wide at the viewport's left and top, for full-screen draws (see
++  // half_pixel_edge): the draw itself starts after it, and the corner, top and left parts are drawn moved back, so no
++  // pixel is drawn twice (blending).
++  if (count <= 6 && (half_pixel_edge[0] > 0.5f || half_pixel_edge[1] > 0.5f)) {
++    const int32_t from[2] = {scissor_rect.offset.x, scissor_rect.offset.y};
++    const int32_t to[2] = {from[0] + int32_t(scissor_rect.extent.width), from[1] + int32_t(scissor_rect.extent.height)};
++    const float origin[2] = {vp.x, vp.y};
++    int32_t split[2];
++    for (int i = 0; i < 2; ++i) {
++      const int32_t n = half_pixel_edge[i] > 0.5f ? int32_t(std::ceil(half_pixel_edge[i] - 0.5f)) : 0;
++      split[i] = std::clamp(int32_t(origin[i]) + n, from[i], std::max(from[i], to[i]));
++    }
++    for (int part = 1; part < 4; ++part) {  // bit 0: the left columns, bit 1: the top rows
++      const int32_t x0 = part & 1 ? from[0] : split[0], x1 = part & 1 ? split[0] : to[0];
++      const int32_t y0 = part & 2 ? from[1] : split[1], y1 = part & 2 ? split[1] : to[1];
++      if (x1 <= x0 || y1 <= y0) continue;
++      DrawPacket::Strip& strip = packet.strips[packet.strip_count++];
++      strip.viewport = vp;
++      if (part & 1) strip.viewport.x -= half_pixel_edge[0];
++      if (part & 2) strip.viewport.y -= half_pixel_edge[1];
++      strip.scissor = {{x0, y0}, {uint32_t(x1 - x0), uint32_t(y1 - y0)}};
++    }
++    if (packet.strip_count) {
++      state.scissor = {{split[0], split[1]},
++                       {uint32_t(std::max(to[0] - split[0], 0)), uint32_t(std::max(to[1] - split[1], 0))}};
++    }
++  }
+   const DynamicState* last = dynamic_valid_ ? &dynamic_ : nullptr;
+   auto changed = [&](auto member) { return !last || std::memcmp(&(last->*member), &(state.*member), sizeof(state.*member)); };
+   // qos (0093): which dynamic states changed (bits 0-3: viewport, scissor, bias, blend; 4-9: stencil words), and
+@@ -2986,6 +3035,19 @@ void Renderer::DrawPacket::Record(const Api& vk, VkCommandBuffer cmd, bool draw)
+   } else {
+     vk.vkCmdDraw(cmd, count, 1, 0, 0);
+   }
++  if (!strip_count) return;  // wwof (0320)
++  for (uint32_t i = 0; i < strip_count; ++i) {
++    vk.vkCmdSetViewport(cmd, 0, 1, &strips[i].viewport);
++    vk.vkCmdSetScissor(cmd, 0, 1, &strips[i].scissor);
++    if (indexed) {
++      vk.vkCmdDrawIndexed(cmd, count, 1, 0, 0, 0);
++    } else {
++      vk.vkCmdDraw(cmd, count, 1, 0, 0);
++    }
++  }
++  // Back to what dynamic_ says is set.
++  vk.vkCmdSetViewport(cmd, 0, 1, &state.viewport);
++  vk.vkCmdSetScissor(cmd, 0, 1, &state.scissor);
+ }
+ 
+ // qos (0118): see renderer.h (probe_).
+diff --git a/src/gfx/vk/renderer.h b/src/gfx/vk/renderer.h
+index 1a42b3f..6688142 100644
+--- a/src/gfx/vk/renderer.h
++++ b/src/gfx/vk/renderer.h
+@@ -1173,6 +1173,12 @@ class Renderer : public Pm4Sink {
+     VkBuffer index_buffer = VK_NULL_HANDLE;
+     VkDeviceSize index_offset = 0;
+     VkIndexType index_type = VK_INDEX_TYPE_UINT16;
++    struct Strip {
++      VkViewport viewport;
++      VkRect2D scissor;
++    };
++    std::array<Strip, 3> strips{};  // wwof (0320): the draw again in these (see half_pixel_edge in draw.cpp)
++    uint32_t strip_count = 0;
+     void Record(const Api& vk, VkCommandBuffer cmd, bool draw) const;
+   };
+   VkDescriptorPool persistent_pool_ = VK_NULL_HANDLE, transient_pool_ = VK_NULL_HANDLE;
