@@ -347,14 +347,14 @@ VERSION, GAME_VERSION and CMake WWOF_RELEASE 0.1.5 (game changes: player_charact
 installs rebuild), SDK bundle wwof11 (OWN_PATCHES wf46). Notes docs/releases/0.1.5.md. Graphics bugs (heat shimmer,
 light rectangle) left for later (user). Tag push is the user's: `git tag v0.1.5 origin/main`, `git push origin v0.1.5`.
 
-### Shadows: left as the original (user, 18 Dec 19:08)
+### Shadows: checkered edges **fixed by native 0321** (24 Dec; left alone on 18 Dec as "the original look", wrongly)
 
 **Correction, 24 Dec 15:30: the checkered edge isn't the original look, it is our render scale.** The sun shadow pass (ps
 BDFA2B4553CD6828) blends 3x3 shadow map texels by frac(uv * c20 + 0.5), c20 = 1300 (the map's guest size). At 2x / 3x the map
 has 2600 / 3900 host texels: the fetched texel changes inside a guest texel while the weights don't know, which gives checks
 and dashes. Simulated: smooth at 1x, the user's pattern at 2x and 3x. Two fixes: (a) fetch the host texel at the guest texel's
 centre (the 360's soft edge); (b) c20 times the scale and fetch offsets on the host grid (sharp and smooth; the
-BOTS_GFX_SCALED_DEPTH_WEIGHTS switch alone does only the offsets half). **User chose (b), 15:31: native 0321, not tested yet.**
+BOTS_GFX_SCALED_DEPTH_WEIGHTS switch alone does only the offsets half). **User chose (b), 15:31: native 0321; works (15:47: "looks good to me").**
 Any pixel shader reading a depth texture whose exact size is one of its constants gets the host size there and host texel
 offsets; only the sun pass does in the traces. Log once: "gfx native: shadow filter of ps ... on the scaled map: 1300x1300 ->
 ...". BOTS_GFX_SHARP_SHADOWS=0: as before.
