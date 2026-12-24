@@ -51,7 +51,7 @@ translator has the same change. Native 0314 (diagnostic) deleted.
 they stay, F9 dump at scale 2. A/B tests of 22 Dec: SCALED_HALF_PIXEL=guest is white (expected), VPOS_CENTRE=1 reported the
 same (probably run in the same window, so not a valid test).
 
-### Mission 2 turret: the flat square (issue #7, item 3): cause found, native 0319 written, **not tested yet** (24 Dec)
+### Mission 2 turret: the flat square (issue #7, item 3): **fixed by native 0319** (24 Dec 15:04, user: "that worked"; wwof_299.log has the 1E291000 drop line at 15:03:25)
 
 - **What it is:** the player character's breath, not turret smoke or barrel steam: db\effect\player_air_breath.xml, spawned at the
   head once per idle animation loop (Actor.luc player_halo), so every 1.98 s in the tester's video; opacity peak 0.076 s, end
