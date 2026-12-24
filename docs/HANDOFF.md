@@ -349,6 +349,13 @@ light rectangle) left for later (user). Tag push is the user's: `git tag v0.1.5 
 
 ### Shadows: left as the original (user, 18 Dec 19:08)
 
+**Correction, 24 Dec 15:30: the checkered edge isn't the original look, it is our render scale.** The sun shadow pass (ps
+BDFA2B4553CD6828) blends 3x3 shadow map texels by frac(uv * c20 + 0.5), c20 = 1300 (the map's guest size). At 2x / 3x the map
+has 2600 / 3900 host texels: the fetched texel changes inside a guest texel while the weights don't know, which gives checks
+and dashes. Simulated: smooth at 1x, the user's pattern at 2x and 3x. Two fixes: (a) fetch the host texel at the guest texel's
+centre (the 360's soft edge); (b) c20 times the scale and fetch offsets on the host grid (sharp and smooth; the
+BOTS_GFX_SCALED_DEPTH_WEIGHTS switch alone does only the offsets half). Asked the user which.
+
 Blocky stair-stepped shadow edges with a dotted rim (user screenshot 18:54, render scale 2): the shadow map's own
 texel size (cascaded, 4 slices in quarters of one `shadow_depth` target, core\shaders\shadow_processor.xml slices
 0-800 / 650-1600 / 1300-5500 / 5100-17500; size set in engine code, not data; render scale doesn't enlarge it) plus the
