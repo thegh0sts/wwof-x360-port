@@ -10,6 +10,15 @@ whenever something is found, decided or changed, not only at the end of a sessio
 
 ## Resume here (updated 2026-12-22)
 
+### Release 0.2.0 (prepared 24 Dec 15:55, user: "release as 0.2.0"; was going to be 0.1.8)
+
+VERSION, GAME_VERSION and WWOF_RELEASE 0.2.0 (installs rebuild). **SDK bundle wwof18**, not wwof17: the user's PC packed a wwof17
+at 10:43, before native 0319-0321, and an install keeps an SDK whose bundle name matches. wwof17 was never uploaded. OWN_PATCHES
+wf49. Contents: the new launcher, overlay and pop-up, Copy report, native 0319 (turret square), 0320 (bottom strip), 0321
+(shadow edges). Notes docs/releases/0.2.0.md. The user's part: `installer\build_installer.bat` (packs wwof18), `gh release upload
+sdk ...wwof18-win-amd64.zip`, then `git tag v0.2.0 origin/main` and `git push origin v0.2.0`, then publish the draft.
+Not confirmed by the user: the new launcher, the pop-up and the hold-to-quit prompt on Windows.
+
 ### Black main menu: FIXED by SDK `0041-invalidate-physical-commit.patch` (user 07:34: 0 black of 10, no STALE pages)
 
 Cause: the renderer uploaded pages the game had freed (a draw still pointing there); a free page can't be
@@ -101,8 +110,8 @@ same (probably run in the same window, so not a valid test).
 
 ### 007's launcher design, FPS overlay and achievement pop-up (24 Dec 10:20, user: "copy ... from QOS", "keep the wanted colour theme")
 
-Not built or tried on Windows yet. For 0.1.8: **a game change** (GAME_VERSION and WWOF_RELEASE go up with VERSION at the
-release), **SDK bundle wwof17** (not uploaded to the `sdk` release yet), OWN_PATCHES wf49.
+Not built or tried on Windows yet. In 0.2.0: **a game change** (GAME_VERSION and WWOF_RELEASE go up with VERSION at the
+release), SDK bundle wwof17 then (never uploaded; wwof18 in 0.2.0), OWN_PATCHES wf49.
 
 - **Renderer:** native 0315 (007's 0123: hint image in a storage buffer) and 0316 (007's 0126 on our tree):
   `native-plugin/overlay_panels.h` draws the overlay and the pop-up on the CPU (Inter, `overlay_font.h`, made by
