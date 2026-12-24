@@ -51,7 +51,7 @@ translator has the same change. Native 0314 (diagnostic) deleted.
 they stay, F9 dump at scale 2. A/B tests of 22 Dec: SCALED_HALF_PIXEL=guest is white (expected), VPOS_CENTRE=1 reported the
 same (probably run in the same window, so not a valid test).
 
-### Stretched strip along the bottom at 1440p / 4K (issue #7): native 0320 written, **not tested yet** (24 Dec 15:16 screenshot)
+### Stretched strip along the bottom at 1440p / 4K (issue #7): **fixed by native 0320** (24 Dec 15:24, user: "that worked"; not said which of the checks below were done)
 
 - User's 4K screenshot: the last 5-6 of 1449 rows (about 8 at 4K) are one row repeated, across the whole width.
 - **Cause:** 0302 / 0314 move half-pixel viewports back, so every full-screen pass reads one host pixel right / down of itself;
