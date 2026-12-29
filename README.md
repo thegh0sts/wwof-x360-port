@@ -2,6 +2,8 @@
 
 # Wanted: Weapons of Fate — Xbox 360 recompilation
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 A native Windows port of *Wanted: Weapons of Fate* (GRIN / Warner Bros. Interactive Entertainment, 2009; Xbox 360
 version, title ID `575207DA`). It is made by statically recompiling the game's PowerPC code to C++ with the
 [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk), and it is drawn with [Skullburglar](https://github.com/nlwstein/skullburglar)'s

@@ -11,11 +11,13 @@ program, itself from the Eat Lead and The Bourne Conspiracy ports' launchers.
 """
 
 import json
+import argparse
 import mmap
 import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import types
@@ -30,13 +32,14 @@ from tkinter import font as tkfont
 
 import editions
 import launcher_text
+import launcher_setup
 import launcher_ui as ui
 import problem_report
 import ps3_save
 import xex_achievements
 from launcher_text import tr, tr_label
-from wwof_installer import (APP_NAME, IS_WINDOWS, LAUNCHER_HOME, InstallView, clean_env, data_home, desktop_dir,
-                            hardware_summary,
+from wwof_installer import (APP_NAME, DATA_DIR, IS_WINDOWS, LAUNCHER_HOME, UNDER_LAUNCHER, InstallView, clean_env,
+                            data_home, desktop_dir, hardware_summary,
                             install_info_path, make_root, open_path, plugin_glob, start_game, supported_editions)
 
 VERSION = "0.2.0"
@@ -563,6 +566,9 @@ def save_settings(s):
 def load_install():
     try:
         info = json.loads(install_info_path().read_text(encoding="utf-8"))
+        if DATA_DIR and not Path(info["exe"]).is_file():  # RecompLauncher moved the folder
+            for key in ("exe", "game", "root"):
+                info[key] = str(DATA_DIR / Path(info[key]).relative_to(info["root"] if key != "root" else info[key]))
         if Path(info["exe"]).is_file() and (Path(info["game"]) / "default.xex").is_file():
             return info
     except (OSError, ValueError, KeyError):
@@ -670,12 +676,14 @@ def documents_dir():
 
 
 def logs_dir(info) -> Path:
-    return Path(info.get("root") or Path(info["exe"]).parent)
+    return DATA_DIR / "logs" if DATA_DIR else Path(info.get("root") or Path(info["exe"]).parent)
 
 
 def user_data_dir(info) -> Path:
     """Where the game keeps its saves and achievements: a user_data_root set in wwof.toml, else the
     runtime's default, Documents\\wwof (Linux: ~/.local/share/wwof)."""
+    if DATA_DIR:
+        return DATA_DIR / "saves"
     exe = Path(info["exe"])
     try:
         m = re.search(r'^\s*user_data_root\s*=\s*["\']([^"\']+)["\']', (exe.parent / "wwof.toml").read_text(
@@ -833,13 +841,14 @@ def save_crash_report(info) -> Path:
     root = logs_dir(info)
     exe_logs = Path(info["exe"]).parent / "logs"
     logs = [root / f"game{suffix}" for suffix in (".log", ".previous.log")]
-    files = [p for p in logs + game_tomls(info) + [root / "install.log", SETTINGS_PATH, install_info_path()]
+    files = [p for p in logs + game_tomls(info) + [Path(info.get("root") or root) / "install.log", SETTINGS_PATH,
+                                               install_info_path()]
              if p.is_file()]
     crash = sorted(exe_logs.glob("crash-*.*"), key=lambda p: p.stat().st_mtime, reverse=True) if exe_logs.is_dir() else []
     if crash:
         stem = crash[0].stem  # crash-<pid>: the newest crash's .txt and .dmp
         files += [p for p in crash if p.stem == stem]
-    desktop = desktop_dir()
+    desktop = root if DATA_DIR else desktop_dir()
     if not desktop.is_dir():
         desktop = Path.home()
     out = desktop / f"WantedWeaponsOfFate-report-{time.strftime('%Y%m%d-%H%M%S')}.zip"
@@ -929,7 +938,10 @@ def game_args(s, screen=None):
     """The command-line flags the launcher passes: the renderer only. Every other setting the launcher owns goes into
     wwof.toml instead (game_cvars, sync_game_toml): the command line outranks the toml in the runtime, so a hand edit
     of the toml would look ignored (from 007 0.2.5 / Bourne 0.3.8)."""
-    return ["--gpu_plugin", "native"]
+    args = ["--gpu_plugin", "native"]
+    if DATA_DIR:
+        args += ["--user_data_root", str(DATA_DIR / "saves"), "--cache_root", str(DATA_DIR / "cache")]
+    return args
 
 
 def game_cvars(s, screen=None) -> dict:
@@ -1282,7 +1294,7 @@ def game_env(s):
 
 def shader_cache_dir(info) -> Path:
     """The native renderer's pipeline cache (built at the first start from the game's files, native patch 0027)."""
-    return user_data_dir(info) / "cache" / "native"
+    return (DATA_DIR or user_data_dir(info)) / "cache" / "native"
 
 
 # --------------------------------------------------------------------------
@@ -1481,7 +1493,8 @@ class SettingsView(ui.Shell):
         foot = self.footer
         ui.Button(foot, tr("Play"), self.play, style="accent", font=ui.condensed(26), height=56, padx=44,
                   play=True).pack(side="right", pady=ui.px(13))
-        self.version_box = ui.VersionBox(foot, f"v{VERSION}", tr("Check for updates"), self._version_pressed)
+        self.version_box = ui.VersionBox(foot, f"v{VERSION}", tr("Updates come from RecompLauncher")
+                                         if UNDER_LAUNCHER else tr("Check for updates"), self._version_pressed)
         self.version_box.pack(side="left")
         middle = tk.Frame(foot, bg=ui.BG)
         middle.pack(side="left", fill="both", expand=True, padx=ui.px((22, 0)))
@@ -1907,10 +1920,11 @@ class SettingsView(ui.Shell):
                                        lambda: choices.index(launcher_language(self.s, info)),
                                        lambda i: self._launcher_language(choices[i])))
         self._toggle(page, "close_on_play", "Close launcher when the game starts")
-        self._toggle(page, "test_updates", "Offer test builds", "Early versions with new fixes to try.",
-                     "Also offers test builds as updates: early versions with new fixes to try before everyone gets them. "
-                     "They can have new problems. Full releases are still offered.")
-        self.vars["test_updates"].trace_add("write", lambda *_: self._test_updates_changed())
+        if not UNDER_LAUNCHER:
+            self._toggle(page, "test_updates", "Offer test builds", "Early versions with new fixes to try.",
+                         "Also offers test builds as updates: early versions with new fixes to try before everyone gets "
+                         "them. They can have new problems. Full releases are still offered.")
+            self.vars["test_updates"].trace_add("write", lambda *_: self._test_updates_changed())
         if launcher_text.language() != "en":
             self._remark(page, tr("Translated by AI, not yet checked by native speakers."))
         self._section(page, "Help")
@@ -2305,6 +2319,8 @@ class SettingsView(ui.Shell):
             self.check_updates(manual=True)
 
     def check_updates(self, manual):
+        if UNDER_LAUNCHER:
+            return
         result = self._update_check = {}  # a newer check makes an older one's answer moot (_poll_update)
         tests = bool(self.vars["test_updates"].get())
         threading.Thread(target=lambda: result.update(found=latest_release(tests), done=True), daemon=True).start()
@@ -2920,5 +2936,97 @@ class Launcher:
         self.root.mainloop()
 
 
+# --------------------------------------------------------------------------
+# Started by RecompLauncher (recomplauncher.json): no window of its own
+# --------------------------------------------------------------------------
+
+NOT_SET_UP = 20  # --play's exit code for it, explained in recomplauncher.json (exit_codes)
+
+
+def prepare(argv) -> int:
+    """--prepare: the install without its window (launcher_setup.py)."""
+    def installed(exe, game, root, edition_id):
+        info = save_install(exe, game, root, edition_id)
+        # wwof.toml gets the settings this window starts with. The ones already in it stay as they are: RecompLauncher
+        # writes the player's choices there, even before the first setup.
+        s = load_settings()
+        written = s.get("toml_written") or {}
+        for toml in game_tomls(info):
+            state, cvars, there = written.get(toml.name) or {}, game_cvars(s), toml_values(toml)
+            known = state.get("launcher", {})
+            # The missing ones alone first, or their CVAR_GROUPS group would be written over with them.
+            sync_game_toml(toml, {n: v for n, v in cvars.items() if n not in there and n not in known}, {})
+            state = {"launcher": {n: toml_literal(v) for n, v in cvars.items()}, "file": state.get("file", {})}
+            written[toml.name], _, _ = sync_game_toml(toml, cvars, state)
+        s["toml_written"] = written
+        save_settings(s)
+    return launcher_setup.prepare(argv, installed)
+
+
+def play(argv) -> int:
+    """--play: starts the game straight away, waits for it and returns its exit code. The settings are wwof.toml's; the
+    renderer's, which the game reads from the environment, are options here."""
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("--play", action="store_true")
+    parser.add_argument("--render-height", type=int, default=720)
+    parser.add_argument("--aa", choices=[a.lower() for a in AA], default="off")
+    parser.add_argument("--anisotropy", type=int, choices=[0] + sorted(ANISOTROPY.values()), default=0)
+    parser.add_argument("--render-threads", choices=["auto", "1", "2", "3", "4"], default="auto")
+    options = parser.parse_args(argv)
+    info = load_install()
+    if not info or not any(Path(info["exe"]).parent.glob(plugin_glob("native"))):
+        print("The game isn't set up yet, or some of its files are missing. Set it up again.", flush=True)
+        return NOT_SET_UP
+    s = dict(DEFAULTS)
+    s["render_scale"] = f"×{options.render_height}"
+    s["aa"] = next(a for a in AA if a.lower() == options.aa)
+    s["texture_filtering"] = next((name for name, n in ANISOTROPY.items() if n == options.anisotropy),
+                                  DEFAULTS["texture_filtering"])
+    s["render_threads"] = next(t for t in RENDER_THREADS if t.split(" ")[0].lower() == options.render_threads)
+    exe, log = Path(info["exe"]), logs_dir(info) / "game.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    rotate_game_log(log)
+    args = [str(exe), "--game_data_root", info["game"]] + game_args(s) + ["--log_file", str(log)] + windowed_args(info)
+    code = start_game(args, exe.parent, game_env(s), detach=False).wait()
+    if code < 0:
+        return 128 - code  # Linux: ended by a signal, as a shell reports it
+    return code - 2 ** 32 if code >= 2 ** 31 else code  # Windows' crash codes: sys.exit takes a signed number
+
+
+def toml_values(path: Path) -> dict:
+    """The settings in wwof.toml, or nothing without the file."""
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return {}
+    found = {}
+    for line in lines:
+        if line.lstrip().startswith("["):
+            break
+        m = _TOML_LINE.match(line)
+        if m and not line.lstrip().startswith("#"):
+            found[m.group(1)] = _toml_value(m.group(2))
+    return found
+
+
+def windowed_args(info) -> list:
+    """Windowed: the output size in wwof.toml, shrunk to fit the screen as this program's own Play does (window_size)."""
+    if not IS_WINDOWS:
+        return []
+    found = toml_values(game_tomls(info)[0])
+    if found.get("fullscreen") is not False or found.get("window_width"):
+        return []
+    size = (found.get("video_mode_width"), found.get("video_mode_height"))
+    name = next((n for n, flag in RES_FLAG.items() if flag == found.get("resolution")), None) or \
+        next((n for n, wh in RES_SIZE.items() if wh == size), "Original (720p)")
+    import ctypes
+    screen = [ctypes.windll.user32.GetSystemMetrics(i) for i in (0, 1)]  # the main screen, after Windows' scaling
+    width, height = window_size({"resolution": name}, screen if all(screen) else None)
+    return ["--window_width", str(width), "--window_height", str(height)]
+
+
 if __name__ == "__main__":
+    if {"--prepare", "--play"} & set(sys.argv[1:]):
+        launcher_setup.open_console()
+        sys.exit(prepare(sys.argv[1:]) if "--prepare" in sys.argv else play(sys.argv[1:]))
     Launcher().run()

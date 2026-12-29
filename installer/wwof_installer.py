@@ -66,7 +66,12 @@ def data_home() -> Path:
     return Path(xdg) if xdg else Path.home() / ".local" / "share"
 
 
-DEFAULT_DIR = (Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) if IS_WINDOWS else data_home()) / "WantedWeaponsOfFatePC"
+# Started by RecompLauncher (recomplauncher.json): RECOMPLAUNCHER is 1, and RECOMPLAUNCHER_DATA is the one folder that
+# everything the port makes goes in. For everyone else neither is set and nothing changes.
+UNDER_LAUNCHER = os.environ.get("RECOMPLAUNCHER") == "1"
+DATA_DIR = Path(os.environ["RECOMPLAUNCHER_DATA"]) if os.environ.get("RECOMPLAUNCHER_DATA") else None
+
+DEFAULT_DIR = DATA_DIR or (Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) if IS_WINDOWS else data_home()) / "WantedWeaponsOfFatePC"
 
 
 def exe_name(stem: str) -> str:
@@ -634,6 +639,7 @@ def hardware_summary() -> str:
 BUILD_PATH_EXTRA = len(r"\project\out\build\win-amd64-relwithdebinfo\CMakeFiles\wwof_recomp.dir\generated"
                        r"\default\wwof_recomp.123.cpp.obj")
 MAX_BUILD_PATH = 225  # with some margin
+BAD_PATH_CHARACTERS = "[]*?;#$%!&^`~'"  # the build tools can't handle these in the install location
 
 
 def enclosing_install(root: Path):
@@ -881,6 +887,9 @@ class Installer:
         if vcvars:
             self.log(f"Using build tools: {vcvars}")
             return vcvars
+        if UNDER_LAUNCHER:  # nothing may be installed on the PC from there
+            raise InstallError(tr("This PC has no C++ build tools. Press Set Up on the game's page in RecompLauncher "
+                                  "instead: it gets what the build needs into the game's own folder."))
         existing = find_vs_incomplete()
         if existing:
             vcvars = self.complete_vs(existing)
@@ -1117,6 +1126,9 @@ class Installer:
                            f'out\\build\\{PRESET}', 0.56, 0.97, "Building the game... {percent}%")
         if not self.exe.exists():
             raise InstallError(tr("The build finished but wwof.exe wasn't produced. Click \"Open log\" for details."))
+        self.finish_build(sdk)
+
+    def finish_build(self, sdk: Path):
         # Graphics plugin: Skullburglar's native Vulkan renderer. The game's build copies it from the SDK; this
         # catches a build that didn't.
         for exe in (self.exe,):
@@ -1205,6 +1217,8 @@ class Installer:
                 shutil.copy2(f, dest / f.name)
 
     def make_launchers(self):
+        if UNDER_LAUNCHER:
+            return  # it starts the game itself: no shortcut, and no copy of this program
         if not IS_WINDOWS:
             return self.make_launchers_linux()
         bat = self.root / "Play.bat"
@@ -1225,6 +1239,8 @@ class Installer:
         target, args, wd = self.exe, f'--game_data_root "{self.game}" --gpu_plugin {default_plugin(self.exe)}', self.exe.parent
         if getattr(sys, "frozen", False):
             launcher = self.root / f"{LAUNCHER_EXE_NAME}.exe"
+            if Path(sys._MEIPASS).parent == Path(sys.executable).parent:
+                launcher = Path(sys.executable)  # from the zip: it needs the files beside it, so it stays there
             try:
                 if Path(sys.executable).resolve() != launcher.resolve():
                     shutil.copy2(sys.executable, launcher)
@@ -1344,16 +1360,17 @@ def language_word(name):
     return word.lower() if launcher_text.language() in ("fr", "es", "it") else word
 
 
-LAUNCHER_HOME = DEFAULT_DIR.parent / "WantedWeaponsOfFatePC"
+LAUNCHER_HOME = DEFAULT_DIR
 
 
-def start_game(args, cwd, extra_env=None):
+def start_game(args, cwd, extra_env=None, detach=True):
     """Start the game fully separate from this (PyInstaller one-file) program.
 
     A one-file exe unpacks itself into a temporary _MEI folder and points the Windows DLL
     search path and a few environment variables at it. Child processes inherit those, so
     the game could load DLLs from that folder and keep it locked; when the launcher then
     closed, Windows showed "Failed to remove temporary directory". Clear all of that first.
+    detach=False (--play) keeps the game with this program, which waits for it.
     """
     env = clean_env(extra_env)
     flags = 0
@@ -1363,10 +1380,11 @@ def start_game(args, cwd, extra_env=None):
             ctypes.windll.kernel32.SetDllDirectoryW(None)
         except Exception:
             pass
-        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        if detach:
+            flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
     return subprocess.Popen(args, cwd=str(cwd), env=env, creationflags=flags, close_fds=True,
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL, start_new_session=not IS_WINDOWS)
+                            stderr=subprocess.DEVNULL, start_new_session=detach and not IS_WINDOWS)
 
 
 def default_plugin(exe) -> str:
@@ -1551,7 +1569,7 @@ class InstallView(ui.Shell):
                 self.status_var.set(tr("Ready to install") if ready else tr("Choose your game disc image or folder")
                                     if not disc_ok else tr("Choose another install location"))
                 self.sub_label.configure(text=tr("The game is built on this PC from your own disc."))
-        self.dir_field.entry.configure(state="disabled" if self.installing else "normal")
+        self.dir_field.entry.configure(state="disabled" if self.installing or DATA_DIR else "normal")
         for button in (self.back_btn, self.locate_btn):
             if button:
                 button.enable(not self.installing)
@@ -1662,7 +1680,7 @@ class InstallView(ui.Shell):
             problems.append(text)
             lines.append("✗ " + text)
         else:
-            bad = sorted(set(str(root)) & set("[]*?;#$%!&^`~'"))
+            bad = sorted(set(str(root)) & set(BAD_PATH_CHARACTERS))
             if bad or not str(root).isascii():
                 text = tr("The path has characters the build tools can't handle: {characters}",
                           characters=" ".join(bad) if bad else tr("non-English letters"))
@@ -1698,7 +1716,7 @@ class InstallView(ui.Shell):
         self.update_state()
 
     def pick_dir(self):
-        if self.installing:
+        if self.installing or DATA_DIR:
             return
         p = filedialog.askdirectory(title=tr("Choose install location"))
         if p:
@@ -1785,7 +1803,8 @@ class InstallView(ui.Shell):
                     self.edition_id, self.installed_language = msg[3], msg[4]
                     self.title.configure(text=tr("Installed"))
                     self.doing.configure(text="")
-                    self.status_var.set(tr("Installed! A desktop shortcut was created."))
+                    self.status_var.set(tr("Installed") if UNDER_LAUNCHER else
+                                        tr("Installed! A desktop shortcut was created."))
                     self.sub_label.configure(text="")
                     self.go_btn.set_text(tr("Continue") if self.on_installed else tr("Play"))
                     self.go_btn.enable(True)

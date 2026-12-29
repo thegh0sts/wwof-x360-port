@@ -69,10 +69,28 @@ and makes a **draft** release with `docs/releases/<version>.md` as the notes. Th
 taken from the **`sdk`** release: upload each new bundle there once
 (`gh release upload sdk payload\sdk\<name>.zip`; the first time `gh release create sdk ... --prerelease`).
 
+### The zip for RecompLauncher
+
+`python build_zip.py`, after `build_installer.bat`, writes `dist\WantedWeaponsOfFate-<version>-windows-x64.zip`: the
+same program as a folder, with `recomplauncher.json` (in the repository's root) at the top and Clang, CMake and Ninja
+in it. RecompLauncher starts it with:
+
+- `--prepare --game=<.iso or game folder>`: the install without its window, into the folder `RECOMPLAUNCHER_DATA` names.
+  The build tools stay in that folder: nothing is installed on the PC, and Microsoft's headers and libraries are
+  downloaded from Microsoft only with `--accept-msvc-license` and `--accept-windows-sdk-license`. Without `--game` it
+  builds from the game files it kept.
+- `--play`: starts the game, waits for it and returns its exit code. `--render-height`, `--aa`, `--anisotropy` and
+  `--render-threads` are the renderer's settings; the rest are read from `wwof.toml`.
+
+With `RECOMPLAUNCHER=1` the window has no updater, makes no shortcut and doesn't install Visual Studio. The links to
+Microsoft's files are pinned in `launcher_setup.py`: renew them when the SDK bundle is built with a newer MSVC.
+
 ## Files
 
 - `wwof_launcher.py`: entry point, settings screen, starts the game.
 - `wwof_installer.py`: install logic and install screen.
+- `launcher_setup.py`: the install without a window, for RecompLauncher.
+- `build_zip.py`: packs the zip for it.
 - `launcher_text.py`: the launcher's text in German, French, Spanish and Italian (from the earlier ports; strings new
   here show in English until translated).
 - `ps3_save.py`: Saves > Import PS3 save...: reads the PS3 game's save from RPCS3 (docs/PS3-SAVES.md) and writes it as
